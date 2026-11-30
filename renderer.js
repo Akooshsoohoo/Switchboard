@@ -623,6 +623,15 @@ window.sessionMove.onRelease(async (id) => {
   return snapshot;
 });
 
+// The window is about to close: save pending draft edits and say what is still open.
+// A terminal whose process has exited has nothing left to lose, so it is not counted.
+window.windowClose.onQuery(async () => {
+  const all = [...sessions.values()];
+  const files = all.filter((s) => s.kind === 'file');
+  await Promise.all(files.map((s) => s.flush()));
+  return { terminals: all.filter((s) => s.kind !== 'file' && !s.exited).length, files: files.length };
+});
+
 listEl.addEventListener('dragover', (e) => {
   if (!dragInProgress()) return;
   clearDrop();

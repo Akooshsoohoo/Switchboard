@@ -18,6 +18,17 @@ contextBridge.exposeInMainWorld('sessionMove', {
   onRelease: (cb) => { releaseHandler = cb; },
 });
 
+// Main asks what is still open before it closes a window.
+let closeQueryHandler = null;
+ipcRenderer.on('close:query', async (_e, token) => {
+  let open = null;
+  try { open = closeQueryHandler ? await closeQueryHandler() : null; } catch { /* Answer null so main counts the shells itself. */ }
+  ipcRenderer.send(`reply:${token}`, open);
+});
+contextBridge.exposeInMainWorld('windowClose', {
+  onQuery: (cb) => { closeQueryHandler = cb; },
+});
+
 contextBridge.exposeInMainWorld('pty', {
   newId: () => ipcRenderer.sendSync('session:newId'),
   create: (id, cols, rows, cwd) => ipcRenderer.send('pty:create', id, cols, rows, cwd),

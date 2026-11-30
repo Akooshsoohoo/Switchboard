@@ -3,6 +3,7 @@ const fs = require('fs');
 const { randomUUID } = require('crypto');
 const path = require('path');
 const pty = require('@lydell/node-pty');
+const { closePrompt } = require('./close-prompt');
 
 // Shells start in the folder that contains Switchboard (The Mainframe).
 const START_DIR = path.resolve(__dirname, '..');
@@ -46,6 +47,27 @@ function dropSession(id) {
   ptyBuffers.delete(id);
 }
 
+// Closing a window ends its terminals, so ask first when anything is still open in it.
+async function confirmClose(w) {
+  // The window also saves any draft edit still waiting on autosave before it answers.
+  // If it does not answer, count its running shells so a stuck page can still be closed.
+  const open = await askWindow(w, 'close:query')
+    ?? { terminals: [...ptys.keys()].filter((id) => ptyOwner.get(id) === w).length, files: 0 };
+  if (w.isDestroyed()) return false;
+  const prompt = closePrompt(open);
+  if (!prompt) return true;
+  const { response } = await dialog.showMessageBox(w, {
+    type: 'question',
+    title: 'Switchboard',
+    ...prompt,
+    buttons: ['Close', 'Cancel'],
+    defaultId: 1, // Enter cancels, so a stray keypress never ends a session.
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+
 function createWindow() {
   const bounds = { width: 1400, height: 900 };
   if (lastFocused && !lastFocused.isDestroyed()) {
@@ -67,6 +89,18 @@ function createWindow() {
   windows.add(w);
   lastFocused = w;
   w.on('focus', () => { lastFocused = w; });
+  let asking = false;
+  w.on('close', async (event) => {
+    event.preventDefault();
+    if (asking) return;
+    asking = true;
+    try {
+      // destroy() skips this handler and still fires 'closed'.
+      if (await confirmClose(w) && !w.isDestroyed()) w.destroy();
+    } finally {
+      asking = false;
+    }
+  });
   w.on('closed', () => {
     windows.delete(w);
     if (lastFocused === w) lastFocused = [...windows].pop() || null;
