@@ -45,6 +45,7 @@ This adds **Switchboard** to the Start menu. Search for it, right-click it, and 
 | Rename | Double-click the name (sidebar or pane title) |
 | Close pane (session keeps running) | `×` on the pane title or Ctrl+Shift+W |
 | Kill session | `×` on its sidebar row |
+| Close a window | The window's close button or Alt+F4. If terminals or files are still open in it, you are asked to confirm first. |
 | Copy / paste | Ctrl+C with text selected / Ctrl+V |
 | New line in a Claude prompt (no submit) | Shift+Enter |
 
