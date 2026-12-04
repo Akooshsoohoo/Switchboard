@@ -4,6 +4,7 @@ const { randomUUID } = require('crypto');
 const path = require('path');
 const pty = require('@lydell/node-pty');
 const { closePrompt } = require('./close-prompt');
+const { openLink, closeLinkWindows } = require('./link-window');
 
 // Shells start in the folder that contains Switchboard (The Mainframe).
 const START_DIR = path.resolve(__dirname, '..');
@@ -87,6 +88,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   windows.add(w);
+  // The workspace page never opens windows itself; links go through 'links:open'.
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   lastFocused = w;
   w.on('focus', () => { lastFocused = w; });
   let asking = false;
@@ -107,6 +110,8 @@ function createWindow() {
     if (activeDrag?.from === w) activeDrag = null;
     // Sessions still in a window that closes end with it. Moved-out sessions already belong elsewhere.
     for (const [id, owner] of [...ptyOwner]) if (owner === w) dropSession(id);
+    // Link windows do not keep the app running on their own.
+    if (!windows.size) closeLinkWindows();
   });
   // Handle window and zoom keys before xterm receives them, including while a shell has focus.
   w.webContents.on('before-input-event', (event, input) => {
@@ -211,6 +216,11 @@ ipcMain.on('pty:resize', (_e, id, cols, rows) => {
   }
 });
 ipcMain.on('pty:kill', (_e, id) => dropSession(id));
+
+ipcMain.on('links:open', (e, url, where) => {
+  const from = BrowserWindow.fromWebContents(e.sender);
+  if (windows.has(from)) openLink(url, where, from);
+});
 
 ipcMain.handle('clip:read', () => clipboard.readText());
 ipcMain.on('preferences:appearance', (_e, mode) => {

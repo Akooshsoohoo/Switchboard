@@ -162,6 +162,22 @@ document.addEventListener('scroll', () => closeSessionMenu(), true);
 window.addEventListener('blur', () => closeSessionMenu());
 window.addEventListener('resize', () => closeSessionMenu());
 
+// ---------- links ----------
+
+// Read at click time, so a change made in another window applies here too (they share storage).
+function linkTarget() {
+  try { return localStorage.getItem('linkTarget') === 'window' ? 'window' : 'chrome'; } catch { return 'chrome'; }
+}
+
+// Shift+click opens the link the other way from the setting.
+function openLink(event, url) {
+  // xterm activates links on any button; right-click is copy/paste here.
+  if (event.button !== 0) return;
+  const preferred = linkTarget();
+  const other = preferred === 'chrome' ? 'window' : 'chrome';
+  window.links.open(url, event.shiftKey ? other : preferred);
+}
+
 // ---------- sessions ----------
 
 // `restore` is a session arriving from another window: it keeps its id, name, tint and agent info,
@@ -182,6 +198,12 @@ function createSession(project, restore) {
 
   const host = document.createElement('div');
   host.className = 'term-host';
+  // Plain addresses in the output, and links a program labels itself (their text can differ from
+  // the address, so hovering shows where they really go).
+  const hover = (_event, url) => { host.title = url; };
+  const leave = () => host.removeAttribute('title');
+  term.loadAddon(new WebLinksAddon.WebLinksAddon(openLink, { hover, leave }));
+  term.options.linkHandler = { activate: openLink, hover, leave };
   if (restore?.tint) host.style.background = term.options.theme.background;
 
   const s = {
@@ -1437,6 +1459,20 @@ document.getElementById('settings-close').addEventListener('click', () => setSet
 document.querySelectorAll('.appearance-options button').forEach((button) => {
   button.addEventListener('click', () => setAppearance(button.dataset.appearance));
 });
+function showLinkTarget() {
+  const target = linkTarget();
+  document.querySelectorAll('.link-options button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.links === target));
+  });
+}
+document.querySelectorAll('.link-options button').forEach((button) => {
+  button.addEventListener('click', () => {
+    try { localStorage.setItem('linkTarget', button.dataset.links); } catch { /* Storage may be unavailable. */ }
+    showLinkTarget();
+  });
+});
+showLinkTarget();
+window.addEventListener('storage', (e) => { if (e.key === 'linkTarget') showLinkTarget(); });
 document.addEventListener('pointerdown', (event) => {
   if (!settingsEl.hidden && !settingsEl.contains(event.target) && !settingsToggle.contains(event.target)) setSettingsOpen(false, false);
 });

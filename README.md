@@ -28,6 +28,10 @@ npm run shortcut
 
 This adds **Switchboard** to the Start menu. Search for it, right-click it, and choose **Pin to taskbar**.
 
+## Links
+
+Click a web address in a terminal to open it. Under the **gear**, choose **Chrome** (the default browser if Chrome is not installed) or a **Switchboard window**, a small browser with back, forward, reload, an address box and **Open in Chrome**. Shift+click opens a link the other way. The Switchboard window keeps its own logins, separate from Chrome, and refuses camera, microphone, location and notification requests.
+
 ## Controls
 
 | Action | How |

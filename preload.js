@@ -63,6 +63,10 @@ contextBridge.exposeInMainWorld('shellOpen', {
   onOpen: (cb) => { ipcRenderer.on('external:open', (_e, item) => cb(item)); ipcRenderer.send('external:ready'); },
 });
 
+contextBridge.exposeInMainWorld('links', {
+  open: (url, where) => ipcRenderer.send('links:open', url, where),
+});
+
 contextBridge.exposeInMainWorld('clip', {
   read: () => ipcRenderer.invoke('clip:read'),
   write: (text) => ipcRenderer.send('clip:write', text),

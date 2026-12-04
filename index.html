@@ -33,6 +33,9 @@
       <div class="settings-heading">Settings<button id="settings-close" class="icon-button" aria-label="Close settings">×</button></div>
       <p class="setting-label">Appearance</p>
       <div class="appearance-options" aria-label="Appearance"><button data-appearance="light" aria-pressed="true">☀ &nbsp;Light</button><button data-appearance="dark" aria-pressed="false">☾ &nbsp;Dark</button></div>
+      <div class="settings-divider"></div><p class="setting-label">Open links in</p>
+      <div class="link-options" aria-label="Open links in"><button data-links="chrome" aria-pressed="true">Chrome</button><button data-links="window" aria-pressed="false">Switchboard window</button></div>
+      <p class="status-note">Click a link in a terminal. Shift+click opens it the other way.</p>
       <div class="settings-divider"></div><p class="setting-label">Session status</p>
       <div class="legend-row"><span class="dot working-dot"></span><div>Working<small>The agent is running.</small></div></div>
       <div class="legend-row"><span class="dot waiting-dot"></span><div>Waiting for you<small>Ready for your next message.</small></div></div>
@@ -42,6 +45,7 @@
 
     <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
     <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
     <script src="appearance.js"></script>
     <script src="session-status.js"></script>
     <script src="draft.js"></script>
