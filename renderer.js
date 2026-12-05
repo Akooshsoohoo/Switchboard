@@ -230,7 +230,7 @@ function createSession(project, restore) {
   // Ticks on the scrollbar at each prompt you sent, so a long chat is easy to navigate.
   SwitchboardPromptTicks.attach(term, '#4c8dff');
   if (restore) {
-    term.write(restore.buffer);
+    term.write(restore.buffer, () => checkQuestion(s));
     if (restore.exited) {
       s.exited = true;
       term.write('\r\n[process exited]\r\n');
@@ -284,10 +284,18 @@ function reorderSession(id, targetId, after = false) {
   for (const s of ordered) sessions.set(s.id, s);
 }
 
+// Unlike `approval`, `question` follows the screen, so it clears however the dialog is closed.
+function checkQuestion(s) {
+  const buffer = s.term.buffer.active;
+  const lines = Array.from({ length: s.term.rows },
+    (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? '');
+  s.question = window.SwitchboardStatus.isQuestionScreen(lines.join(String.fromCharCode(10)));
+}
+
 window.pty.onData((id, data) => {
   const s = sessions.get(id);
   if (!s?.term) return;
-  s.term.write(data);
+  s.term.write(data, () => checkQuestion(s));
   const previousMetadata = `${s.agent}|${s.model}`;
   // Keep a bounded tail so labels split across PTY chunks can still be detected.
   s.metadataOutput = (s.metadataOutput + data).slice(-8000);

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { isApprovalPrompt, statusClass, statusText } = require('../session-status');
+const { isApprovalPrompt, isQuestionScreen, statusClass, statusText } = require('../session-status');
 const { terminalTheme } = require('../appearance');
 
 test('recognizes CLI permission prompts, including framed ANSI output', () => {
@@ -17,6 +17,17 @@ test('ordinary output, user questions and inactivity do not imply approval', () 
     'Build completed\nPS C:\\project>', 'Do you want to change the color?']) {
     assert.equal(isApprovalPrompt(text), false, text);
   }
+});
+// Bottom of real screens from Claude Code 2.1.337.
+const question = 'Which color do you prefer?\n\n❯ 1. Red\n  2. Blue\n  3. Type something.\n────\n  4. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel';
+const review = 'Review your answers\n\n ● Which color do you prefer?\n   → Red\n\n❯ 1. Submit answers\n  2. Cancel\n\n';
+const plan = '   Would you like to proceed?\n\n   ❯ 1. Yes, and use auto mode\n     2. Yes, manually approve edits\n     3. Tell Claude what to change\n        shift+tab to approve with this feedback\n\n   ctrl+g to edit in Notepad · plan.md';
+test('recognizes Claude question and plan approval screens', () => {
+  for (const screen of [question, review, plan]) {
+    assert.equal(isQuestionScreen(screen), true, screen);
+    assert.equal(isQuestionScreen(screen + '\n────\n❯ \n────\n  ⏸ plan mode on'), false, screen);
+  }
+  assert.equal(statusClass({ working: true, question: true }), 'approval');
 });
 test('historical permission prompts outside the recent tail are ignored', () => {
   assert.equal(isApprovalPrompt('Do you want to proceed?\n' + 'working\n'.repeat(500)), false);

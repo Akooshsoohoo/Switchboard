@@ -4,7 +4,7 @@ A minimal terminal workspace for running several agent CLIs (claude, codex, agy)
 
 The Index interface uses system typography, a compact session sidebar, and a terminal-style app icon. **New terminal** sits below Projects. Open the **gear** at the bottom of the sidebar to choose a light or dark appearance; the choice is remembered, including for terminal colors and session tints.
 
-Session dots show **green** while working, **yellow** while waiting for you, and **red** when a supported CLI approval prompt needs permission to continue. Approval detection recognizes explicit permission questions in terminal output; unknown prompt formats fall back to the activity-based working/waiting indicator. Answer approval prompts in the terminal. Exited sessions show gray.
+Session dots show **green** while working, **yellow** while waiting for you, and **red** when a supported CLI approval prompt needs permission to continue, or when Claude is asking you a question or to approve a plan. Approval detection recognizes explicit permission questions in terminal output; unknown prompt formats fall back to the activity-based working/waiting indicator. Answer approval prompts in the terminal. Exited sessions show gray.
 
 - **Sidebar**: every session, by name, marked **working** (green), **waiting for you** (yellow), or **approval needed** (red).
   A session that finished while it was hidden shows in bold until you open it.
