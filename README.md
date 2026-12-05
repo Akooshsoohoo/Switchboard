@@ -11,6 +11,12 @@ Session dots show **green** while working, **yellow** while waiting for you, and
 - **Panes**: drag sessions from the sidebar onto a pane's left, right, top, or bottom edge to split the screen. Mix horizontal and vertical splits, and drag the dividers to resize.
 - **File panes**: open a text file (`.txt`, `.py`, anything under 2 MB) in a pane and edit it. Your edits never reach the real file. They autosave to a draft copy and a diff in Switchboard's data folder (`drafts`), so Claude Code or Codex can read them. **Send path** types the draft and diff locations into your terminal without pressing Enter. **Diff** shows what differs, **Reset** throws the edits away, and a banner appears if the original changes on disk.
 
+## Browser tabs
+
+`+ Browser tab` (Ctrl+Shift+B) opens a web page as a session, so it splits, resizes and moves between windows like a terminal. The address box takes a web address, `localhost:5173`, or the full path of an `.html` file. An `.html` file opened with `+ Open file` also has a **View page** button, which shows the saved file rather than your draft.
+
+Local files run with scripts off, because a local page could otherwise read your other files. Browser tabs keep their own logins, separate from Chrome, and do not have your Chrome extensions or bookmarks. They are not restored after a restart. The page is briefly hidden while you drag a session or a divider, or while a menu covers it.
+
 Each session is a PowerShell that starts in the folder above this one.
 
 ## Run
@@ -28,11 +34,16 @@ npm run shortcut
 
 This adds **Switchboard** to the Start menu. Search for it, right-click it, and choose **Pin to taskbar**.
 
+## Links
+
+Click a web address in a terminal to open it. Under the **gear**, choose **Chrome** (the default browser if Chrome is not installed) or a **Switchboard window**, a small browser with back, forward, reload, an address box and **Open in Chrome**. Shift+click opens a link the other way. The Switchboard window keeps its own logins, separate from Chrome, and refuses camera, microphone, location and notification requests.
+
 ## Controls
 
 | Action | How |
 | --- | --- |
 | New session | `+ New terminal` or Ctrl+Shift+T |
+| Browser tab | `+ Browser tab` or Ctrl+Shift+B. Inside a page: Ctrl+L address, Ctrl+R reload, Ctrl+W close tab, Alt+Left / Right back and forward |
 | Open a file as a draft | `+ Open file` or Ctrl+O (when no terminal has focus) |
 | Zoom in / out / reset | Ctrl+Plus (or Ctrl+=) / Ctrl+Minus / Ctrl+0 |
 | Minimize / expand sidebar | Click the arrow at the top of the sidebar; your choice is remembered across restarts |

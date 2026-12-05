@@ -28,12 +28,13 @@ function statusText(s) { return window.SwitchboardStatus.statusText(s); }
 // A file pane has no terminal; focus whichever input the session owns.
 function focusSession(s) {
   if (!s) return;
-  if (s.kind === 'file') (s.textarea || s.host).focus();
+  if (s.kind === 'web') s.focus();
+  else if (s.kind === 'file') (s.textarea || s.host).focus();
   else s.term.focus();
 }
 
 function updateSessionIndicators(s) {
-  if (s.kind === 'file') return;
+  if (!s.term) return;
   const row = listEl.querySelector(`.row[data-id="${s.id}"]`);
   if (!row) return;
   row.classList.remove('working', 'waiting', 'approval', 'exited');
@@ -68,7 +69,7 @@ function setSessionTint(id, tint) {
   const s = sessions.get(id);
   if (!s) return;
   s.tint = tint.name;
-  if (s.kind !== 'file') {
+  if (s.term) {
     s.term.options.theme = terminalTheme(tint.name);
     s.host.style.background = s.term.options.theme.background;
   }
@@ -130,7 +131,7 @@ function showSessionMenu(e, id) {
   });
   if (!panes.includes(id)) item('Open beside', () => addPane(id));
   else item('Close pane', () => removePane(panes.indexOf(id)));
-  item(s.kind === 'file' ? 'Close file' : 'Kill session', () => killSession(id));
+  item(s.kind === 'web' ? 'Close tab' : s.kind === 'file' ? 'Close file' : 'Kill session', () => killSession(id));
   menu.addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab'].includes(event.key)) return;
     event.preventDefault();
@@ -162,6 +163,22 @@ document.addEventListener('scroll', () => closeSessionMenu(), true);
 window.addEventListener('blur', () => closeSessionMenu());
 window.addEventListener('resize', () => closeSessionMenu());
 
+// ---------- links ----------
+
+// Read at click time, so a change made in another window applies here too (they share storage).
+function linkTarget() {
+  try { return localStorage.getItem('linkTarget') === 'window' ? 'window' : 'chrome'; } catch { return 'chrome'; }
+}
+
+// Shift+click opens the link the other way from the setting.
+function openLink(event, url) {
+  // xterm activates links on any button; right-click is copy/paste here.
+  if (event.button !== 0) return;
+  const preferred = linkTarget();
+  const other = preferred === 'chrome' ? 'window' : 'chrome';
+  window.links.open(url, event.shiftKey ? other : preferred);
+}
+
 // ---------- sessions ----------
 
 // `restore` is a session arriving from another window: it keeps its id, name, tint and agent info,
@@ -182,6 +199,12 @@ function createSession(project, restore) {
 
   const host = document.createElement('div');
   host.className = 'term-host';
+  // Plain addresses in the output, and links a program labels itself (their text can differ from
+  // the address, so hovering shows where they really go).
+  const hover = (_event, url) => { host.title = url; };
+  const leave = () => host.removeAttribute('title');
+  term.loadAddon(new WebLinksAddon.WebLinksAddon(openLink, { hover, leave }));
+  term.options.linkHandler = { activate: openLink, hover, leave };
   if (restore?.tint) host.style.background = term.options.theme.background;
 
   const s = {
@@ -232,7 +255,7 @@ function createSession(project, restore) {
 function killSession(id) {
   const s = sessions.get(id);
   if (!s) return;
-  if (s.kind === 'file') s.dispose();
+  if (!s.term) s.dispose();
   else {
     window.pty.kill(id);
     s.term.dispose();
@@ -245,7 +268,10 @@ function killSession(id) {
 
 function renameSession(id, name) {
   const s = sessions.get(id);
-  if (s && name.trim()) s.name = name.trim();
+  if (s && name.trim()) {
+    s.name = name.trim();
+    s.named = true; // A browser tab stops following its page's title.
+  }
   render();
 }
 
@@ -260,7 +286,7 @@ function reorderSession(id, targetId, after = false) {
 
 window.pty.onData((id, data) => {
   const s = sessions.get(id);
-  if (!s) return;
+  if (!s?.term) return;
   s.term.write(data);
   const previousMetadata = `${s.agent}|${s.model}`;
   // Keep a bounded tail so labels split across PTY chunks can still be detected.
@@ -341,6 +367,10 @@ function handleKey(e, s) {
     showInFocused(createSession().id);
     return false;
   }
+  if (e.ctrlKey && e.shiftKey && key === 'b') {
+    openBrowserTab();
+    return false;
+  }
   if (e.ctrlKey && e.shiftKey && key === 'w') {
     removePane(focused);
     return false;
@@ -392,6 +422,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest('.xterm') || e.target.classList.contains('rename')) return;
   const key = e.key.toLowerCase();
   if (e.ctrlKey && e.shiftKey && key === 't') showInFocused(createSession().id);
+  if (e.ctrlKey && e.shiftKey && key === 'b') { e.preventDefault(); openBrowserTab(); }
   if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); cycleSession(); }
   // Ctrl+O is left alone inside terminals, where Claude Code uses it.
   if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'o') { e.preventDefault(); openFile(); }
@@ -493,7 +524,7 @@ function placeSession(id, targetId, edge) {
 function fitVisible() {
   for (const id of panes) {
     const s = sessions.get(id);
-    if (!s || !s.opened || s.kind === 'file') continue;
+    if (!s || !s.opened || !s.term) continue;
     const { cols, rows } = s.term;
     s.fit.fit();
     if (s.term.cols !== cols || s.term.rows !== rows) {
@@ -567,7 +598,7 @@ function makeDraggable(element, id) {
     e.dataTransfer.setData('application/x-switchboard-session', String(id));
     document.body.classList.add('dragging-session');
     // Tell the other windows, so they accept a drop of this session.
-    window.sessionMove.dragBegin(id, sessions.get(id)?.kind === 'file' ? 'file' : 'terminal');
+    window.sessionMove.dragBegin(id, sessions.get(id)?.kind || 'terminal');
   });
   element.addEventListener('dragend', () => {
     endDrag();
@@ -582,7 +613,10 @@ async function adoptSession(drag, place) {
   if (!reply || reply.error) { showFileError(reply?.error || 'Could not move that session.'); return; }
   const { snapshot } = reply;
   let s;
-  if (snapshot.kind === 'file') {
+  if (snapshot.kind === 'web') {
+    // The page itself stayed alive in the main process.
+    s = createWebSession(null, { ...snapshot, id: drag.id });
+  } else if (snapshot.kind === 'file') {
     // A file pane has no shell; its draft is on disk, so reopen it from there.
     const opened = await window.files.openPath(snapshot.file);
     if (opened.error) { showFileError(opened.error); return; }
@@ -604,11 +638,14 @@ window.sessionMove.onDragState((drag) => {
 window.sessionMove.onRelease(async (id) => {
   const s = sessions.get(id);
   if (!s) return null;
-  const snapshot = { kind: s.kind === 'file' ? 'file' : 'terminal', name: s.name, tint: s.tint };
+  const snapshot = { kind: s.kind || 'terminal', name: s.name, tint: s.tint };
   if (s.kind === 'file') {
     await s.flush();
     snapshot.file = s.file;
     s.dispose();
+  } else if (s.kind === 'web') {
+    snapshot.named = s.named;
+    s.release();
   } else {
     Object.assign(snapshot, { agent: s.agent, model: s.model, exited: s.exited });
     s.term.dispose();
@@ -629,7 +666,7 @@ window.windowClose.onQuery(async () => {
   const all = [...sessions.values()];
   const files = all.filter((s) => s.kind === 'file');
   await Promise.all(files.map((s) => s.flush()));
-  return { terminals: all.filter((s) => s.kind !== 'file' && !s.exited).length, files: files.length };
+  return { terminals: all.filter((s) => s.term && !s.exited).length, files: files.length };
 });
 
 listEl.addEventListener('dragover', (e) => {
@@ -753,7 +790,12 @@ function renderSidebar() {
   listEl.replaceChildren();
   for (const s of sessions.values()) {
     const row = document.createElement('div');
-    row.className = `row ${s.kind === 'file' ? 'exited file' : statusClass(s)}`;
+    row.className = `row ${s.term ? statusClass(s) : 'exited file'}`;
+    // What a row without a shell is called, and what closing it says.
+    const about = s.kind === 'web' ? { status: 'Web', label: 'Browser tab', close: 'Close tab' }
+      : s.kind !== 'file' ? null
+      : s.viewer ? { status: 'View', label: 'File viewer', close: 'Close file' }
+      : { status: 'Draft', label: 'File draft', close: 'Close file (your draft is kept)' };
     row.dataset.id = s.id;
     applyTint(row, s);
     if (panes.includes(s.id)) row.classList.add('shown');
@@ -771,12 +813,12 @@ function renderSidebar() {
     name.textContent = s.name;
     const status = document.createElement('span');
     status.className = 'status';
-    status.textContent = s.kind === 'file' ? (s.viewer ? 'View' : 'Draft') : statusText(s);
+    status.textContent = about ? about.status : statusText(s);
     const x = document.createElement('button');
     x.className = 'x';
     x.textContent = '×';
-    x.title = s.kind === 'file' ? (s.viewer ? 'Close file' : 'Close file (your draft is kept)') : 'Kill session';
-    x.setAttribute('aria-label', `${s.kind === 'file' ? 'Close' : 'Kill'} ${s.name}`);
+    x.title = about ? about.close : 'Kill session';
+    x.setAttribute('aria-label', `${about ? 'Close' : 'Kill'} ${s.name}`);
 
     const details = document.createElement('div');
     details.className = 'session-details';
@@ -786,9 +828,9 @@ function renderSidebar() {
       metadata.className = 'session-metadata';
       metadata.hidden = !s.agent && !s.model;
       metadata.textContent = [s.agent, s.model].filter(Boolean).join(' · ') || 'PowerShell';
-      if (s.kind === 'file') {
+      if (about) {
         metadata.hidden = false;
-        metadata.textContent = s.viewer ? 'File viewer' : 'File draft';
+        metadata.textContent = about.label;
       }
       metadata.title = metadata.textContent;
       details.append(metadata);
@@ -796,7 +838,7 @@ function renderSidebar() {
     row.append(details, status, dot, x);
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
-    row.setAttribute('aria-label', `${s.name}, ${s.kind === 'file' ? (s.viewer ? 'file viewer' : 'file draft') : statusText(s)}`);
+    row.setAttribute('aria-label', `${s.name}, ${about ? about.label.toLowerCase() : statusText(s)}`);
     row.addEventListener('keydown', (e) => {
       if (e.target !== row || !['Enter', ' '].includes(e.key)) return;
       e.preventDefault();
@@ -890,8 +932,10 @@ function renderPanes() {
         focused = panes.indexOf(id);
         mainEl.querySelectorAll('.pane').forEach((p, j) => p.classList.toggle('focused', j === focused));
       }
-      if (s.kind !== 'file') lastTerminalId = id;
+      if (s.term) lastTerminalId = id;
       else checkStale(s);
+      // A click on a browser tab's toolbar must keep the keyboard there, not hand it to the page.
+      if (s.kind === 'web') return;
       focusSession(s);
     }, true);
     return pane;
@@ -922,7 +966,7 @@ function renderPanes() {
     fitVisible();
     for (const id of panes) {
       const s = sessions.get(id);
-      if (s.kind !== 'file') s.term.refresh(0, s.term.rows - 1);
+      if (s.term) s.term.refresh(0, s.term.rows - 1);
     }
     focusSession(sessions.get(panes[focused]));
   });
@@ -954,7 +998,7 @@ async function openFile() {
 
 // The terminal to send a draft path to: the one you used last if it is on screen, else the first on screen.
 function targetTerminal() {
-  const visible = panes.map((id) => sessions.get(id)).filter((x) => x && x.kind !== 'file' && !x.exited);
+  const visible = panes.map((id) => sessions.get(id)).filter((x) => x && x.term && !x.exited);
   return visible.find((x) => x.id === lastTerminalId) || visible[0] || null;
 }
 
@@ -1067,6 +1111,13 @@ function createFileSession(opened, restore) {
   resetButton.type = 'button';
   resetButton.title = 'Throw away your edits and show the original again';
   toolbar.append(badge, diffButton, sendButton, resetButton);
+  if (/\.html?$/i.test(file)) {
+    const pageButton = element('button', '', 'View page');
+    pageButton.type = 'button';
+    pageButton.title = 'Open the saved file (not your draft) in a browser tab';
+    pageButton.addEventListener('click', () => openBrowserTab(file));
+    toolbar.append(pageButton);
+  }
 
   const banner = element('div', 'file-banner');
   banner.hidden = true;
@@ -1411,7 +1462,7 @@ function setAppearance(mode) {
     button.setAttribute('aria-pressed', String(button.dataset.appearance === appearance));
   });
   for (const s of sessions.values()) {
-    if (s.kind === 'file') continue;
+    if (!s.term) continue;
     s.term.options.theme = terminalTheme(s.tint);
     s.host.style.background = s.term.options.theme.background;
   }
@@ -1437,6 +1488,20 @@ document.getElementById('settings-close').addEventListener('click', () => setSet
 document.querySelectorAll('.appearance-options button').forEach((button) => {
   button.addEventListener('click', () => setAppearance(button.dataset.appearance));
 });
+function showLinkTarget() {
+  const target = linkTarget();
+  document.querySelectorAll('.link-options button').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.links === target));
+  });
+}
+document.querySelectorAll('.link-options button').forEach((button) => {
+  button.addEventListener('click', () => {
+    try { localStorage.setItem('linkTarget', button.dataset.links); } catch { /* Storage may be unavailable. */ }
+    showLinkTarget();
+  });
+});
+showLinkTarget();
+window.addEventListener('storage', (e) => { if (e.key === 'linkTarget') showLinkTarget(); });
 document.addEventListener('pointerdown', (event) => {
   if (!settingsEl.hidden && !settingsEl.contains(event.target) && !settingsToggle.contains(event.target)) setSettingsOpen(false, false);
 });

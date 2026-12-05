@@ -26,6 +26,7 @@
       </section>
       <button id="new-session" title="New terminal (Ctrl+Shift+T)"><span class="plus">+</span> New terminal <span class="shortcut">Ctrl ⇧ T</span></button>
       <button id="open-file" title="Open a file; edits stay in a draft (Ctrl+O)"><span class="plus">+</span> Open file <span class="shortcut">Ctrl O</span></button>
+      <button id="new-browser" title="Browser tab (Ctrl+Shift+B)"><span class="plus">+</span> Browser tab <span class="shortcut">Ctrl ⇧ B</span></button>
       <footer class="sidebar-footer"><button id="settings-toggle" class="icon-button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 3-.6 2.3-1.5.9-2.3-.6-2.5 4.3 1.7 1.7v1.8l-1.7 1.7 2.5 4.3 2.3-.6 1.5.9.6 2.3h5l.6-2.3 1.5-.9 2.3.6 2.5-4.3-1.7-1.7v-1.8l1.7-1.7-2.5-4.3-2.3.6-1.5-.9-.6-2.3z"/><circle cx="12" cy="12.5" r="3"/></svg></button><span id="session-count">0 sessions</span></footer>
     </aside>
     <main id="main"></main>
@@ -33,6 +34,9 @@
       <div class="settings-heading">Settings<button id="settings-close" class="icon-button" aria-label="Close settings">×</button></div>
       <p class="setting-label">Appearance</p>
       <div class="appearance-options" aria-label="Appearance"><button data-appearance="light" aria-pressed="true">☀ &nbsp;Light</button><button data-appearance="dark" aria-pressed="false">☾ &nbsp;Dark</button></div>
+      <div class="settings-divider"></div><p class="setting-label">Open links in</p>
+      <div class="link-options" aria-label="Open links in"><button data-links="chrome" aria-pressed="true">Chrome</button><button data-links="window" aria-pressed="false">Switchboard window</button></div>
+      <p class="status-note">Click a link in a terminal. Shift+click opens it the other way.</p>
       <div class="settings-divider"></div><p class="setting-label">Session status</p>
       <div class="legend-row"><span class="dot working-dot"></span><div>Working<small>The agent is running.</small></div></div>
       <div class="legend-row"><span class="dot waiting-dot"></span><div>Waiting for you<small>Ready for your next message.</small></div></div>
@@ -42,10 +46,12 @@
 
     <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
     <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
     <script src="appearance.js"></script>
     <script src="session-status.js"></script>
     <script src="draft.js"></script>
     <script src="prompt-ticks.js"></script>
     <script src="renderer.js"></script>
+    <script src="web-pane.js"></script>
   </body>
 </html>

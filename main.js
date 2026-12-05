@@ -4,6 +4,8 @@ const { randomUUID } = require('crypto');
 const path = require('path');
 const pty = require('@lydell/node-pty');
 const { closePrompt } = require('./close-prompt');
+const { openLink, closeLinkWindows } = require('./link-window');
+const { registerWebTabs, moveWebTab, closeWebTabs } = require('./web-tabs');
 
 // Shells start in the folder that contains Switchboard (The Mainframe).
 const START_DIR = path.resolve(__dirname, '..');
@@ -87,6 +89,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   windows.add(w);
+  // The workspace page never opens windows itself; links go through 'links:open'.
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   lastFocused = w;
   w.on('focus', () => { lastFocused = w; });
   let asking = false;
@@ -107,6 +111,9 @@ function createWindow() {
     if (activeDrag?.from === w) activeDrag = null;
     // Sessions still in a window that closes end with it. Moved-out sessions already belong elsewhere.
     for (const [id, owner] of [...ptyOwner]) if (owner === w) dropSession(id);
+    closeWebTabs(w);
+    // Link windows do not keep the app running on their own.
+    if (!windows.size) closeLinkWindows();
   });
   // Handle window and zoom keys before xterm receives them, including while a shell has focus.
   w.webContents.on('before-input-event', (event, input) => {
@@ -128,6 +135,8 @@ function createWindow() {
   w.loadFile(path.join(__dirname, 'index.html'));
   return w;
 }
+
+registerWebTabs({ newWindow: createWindow });
 
 ipcMain.on('session:newId', (e) => { e.returnValue = nextSessionId++; });
 
@@ -155,6 +164,7 @@ ipcMain.handle('session:take', async (e, id) => {
   const snapshot = await askWindow(drag.from, 'session:release', id);
   if (!snapshot) return { error: 'The other window did not let go of that session.' };
   const reply = { snapshot };
+  if (snapshot.kind === 'web') moveWebTab(id, to);
   if (snapshot.kind === 'terminal') {
     ptyOwner.set(id, to);
     reply.buffer = ptyBuffers.get(id) || '';
@@ -211,6 +221,11 @@ ipcMain.on('pty:resize', (_e, id, cols, rows) => {
   }
 });
 ipcMain.on('pty:kill', (_e, id) => dropSession(id));
+
+ipcMain.on('links:open', (e, url, where) => {
+  const from = BrowserWindow.fromWebContents(e.sender);
+  if (windows.has(from)) openLink(url, where, from);
+});
 
 ipcMain.handle('clip:read', () => clipboard.readText());
 ipcMain.on('preferences:appearance', (_e, mode) => {

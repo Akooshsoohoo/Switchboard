@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self'" />
+    <title>Switchboard</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; background: light-dark(#fafafa, #242527); font: 12px system-ui, sans-serif; overflow: hidden; }
+      form { flex: 1; display: flex; }
+      button, input { font: inherit; color: light-dark(#303035, #dfdfe3); border: 1px solid light-dark(#e5e5e7, #36373a); border-radius: 6px; background: light-dark(#fff, #202123); height: 28px; }
+      button { min-width: 30px; cursor: pointer; }
+      button:disabled { opacity: .4; cursor: default; }
+      input { flex: 1; padding: 0 10px; }
+    </style>
+  </head>
+  <body>
+    <button id="back" title="Back (Alt+Left)" aria-label="Back" disabled>←</button>
+    <button id="forward" title="Forward (Alt+Right)" aria-label="Forward" disabled>→</button>
+    <button id="reload" title="Reload (Ctrl+R)" aria-label="Reload">↻</button>
+    <form id="go"><input id="address" aria-label="Address" spellcheck="false" /></form>
+    <button id="chrome" title="Open this page in Chrome">Open in Chrome</button>
+    <script src="link-bar.js"></script>
+  </body>
+</html>
