@@ -67,6 +67,18 @@ contextBridge.exposeInMainWorld('links', {
   open: (url, where) => ipcRenderer.send('links:open', url, where),
 });
 
+contextBridge.exposeInMainWorld('web', {
+  attach: (id) => ipcRenderer.invoke('web:attach', id),
+  go: (id, text) => ipcRenderer.invoke('web:go', id, text),
+  act: (id, action) => ipcRenderer.send('web:act', id, action),
+  bounds: (id, rect) => ipcRenderer.send('web:bounds', id, rect),
+  focus: (id) => ipcRenderer.send('web:focus', id),
+  focusWindow: () => ipcRenderer.send('web:focusWindow'),
+  destroy: (id) => ipcRenderer.send('web:destroy', id),
+  onState: (cb) => ipcRenderer.on('web:state', (_e, id, state) => cb(id, state)),
+  onCommand: (cb) => ipcRenderer.on('web:command', (_e, name, id, url) => cb(name, id, url)),
+});
+
 contextBridge.exposeInMainWorld('clip', {
   read: () => ipcRenderer.invoke('clip:read'),
   write: (text) => ipcRenderer.send('clip:write', text),

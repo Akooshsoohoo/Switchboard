@@ -147,4 +147,4 @@ function closeLinkWindows() {
   for (const w of [...linkWindows.keys()]) w.destroy();
 }
 
-module.exports = { openLink, closeLinkWindows };
+module.exports = { openLink, closeLinkWindows, openInChrome, prepareSession, PARTITION };
