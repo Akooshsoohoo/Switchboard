@@ -210,6 +210,8 @@ function createSession(project, restore) {
   const s = {
     id,
     name: restore?.name || project?.name || `term-${id}`,
+    // A terminal follows its folder until it is renamed by hand or opened from a project preset.
+    named: restore ? !!restore.named : !!project,
     tint: restore?.tint,
     term,
     fit,
@@ -247,6 +249,15 @@ function createSession(project, restore) {
     window.pty.write(id, data);
   });
   term.attachCustomKeyEventHandler((e) => handleKey(e, s));
+  // The shell prompt reports its folder as "9;<path>"; name the tab after that folder.
+  term.parser.registerOscHandler(9, (data) => {
+    const m = /^9;(.+)$/.exec(data);
+    if (!m) return false;
+    const folder = m[1].replace(/[\\/]+$/, '');
+    const name = folder.split(/[\\/]/).pop() || folder; // a drive root keeps its "C:"
+    if (!s.named && name && name !== s.name) { s.name = name; render(); }
+    return true;
+  });
 
   if (!restore) window.pty.create(id, 80, 24, project?.cwd);
   return s;
@@ -655,7 +666,7 @@ window.sessionMove.onRelease(async (id) => {
     snapshot.named = s.named;
     s.release();
   } else {
-    Object.assign(snapshot, { agent: s.agent, model: s.model, exited: s.exited });
+    Object.assign(snapshot, { agent: s.agent, model: s.model, exited: s.exited, named: s.named });
     s.term.dispose();
   }
   sessions.delete(id);
