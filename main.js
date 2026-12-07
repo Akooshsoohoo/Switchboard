@@ -185,7 +185,10 @@ ipcMain.on('pty:create', (e, id, cols, rows, cwd) => {
   try {
     const startDir = cwd || START_DIR;
     // Profiles can change location. Apply the requested folder after they run.
-    const locationCommand = `Set-Location -LiteralPath '${startDir.replace(/'/g, "''")}'`;
+    // The prompt then reports the folder (OSC 9;9, as Windows Terminal does) so the tab can follow it.
+    const locationCommand = `Set-Location -LiteralPath '${startDir.replace(/'/g, "''")}'; ` +
+      '$global:SwitchboardPrompt = $function:prompt; ' +
+      'function global:prompt { [Console]::Write("$([char]27)]9;9;$($PWD.ProviderPath)$([char]7)"); & $global:SwitchboardPrompt }';
     p = pty.spawn('powershell.exe', ['-NoLogo', '-NoExit', '-Command', locationCommand], {
     name: 'xterm-256color',
     cols,
