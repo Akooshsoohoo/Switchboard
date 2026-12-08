@@ -159,7 +159,8 @@ document.addEventListener('contextmenu', (e) => {
     showSessionMenu(e, Number((target.closest('[data-id]')).dataset.id));
   } else closeSessionMenu();
 });
-document.addEventListener('scroll', () => closeSessionMenu(), true);
+// A terminal scrolls by itself while an agent prints; that must not shut an open menu.
+document.addEventListener('scroll', (e) => { if (!e.target.closest?.('.term-host')) closeSessionMenu(); }, true);
 window.addEventListener('blur', () => closeSessionMenu());
 window.addEventListener('resize', () => closeSessionMenu());
 
@@ -177,6 +178,64 @@ function openLink(event, url) {
   const preferred = linkTarget();
   const other = preferred === 'chrome' ? 'window' : 'chrome';
   window.links.open(url, event.shiftKey ? other : preferred);
+}
+
+// Right-click on a link in a terminal: every way of opening it, and copy.
+function showLinkMenu(e, s, url) {
+  closeSessionMenu();
+  const menu = document.createElement('div');
+  sessionMenu = menu;
+  menu.className = 'session-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Link options');
+  const heading = document.createElement('div');
+  heading.className = 'menu-heading link-heading';
+  heading.textContent = url;
+  heading.title = url;
+  menu.append(heading);
+  function item(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      closeSessionMenu();
+      action();
+      focusSession(sessions.get(panes[focused]));
+    });
+    menu.append(button);
+  }
+  function separator() {
+    const divider = document.createElement('div');
+    divider.className = 'menu-separator';
+    menu.append(divider);
+  }
+  // A tab takes the place of the terminal that was clicked; the terminal keeps running.
+  const openTab = (edge) => placeSession(createWebSession(url).id, panes.includes(s.id) ? s.id : null, edge);
+  item('Open in tab', () => openTab('center'));
+  item('Open in tab to the right', () => openTab('right'));
+  item('Open in Switchboard window', () => window.links.open(url, 'window'));
+  item('Open in Chrome', () => window.links.open(url, 'chrome'));
+  separator();
+  item('Copy link', () => window.clip.write(url));
+  if (s.term.hasSelection()) item('Copy selected text', () => copySelection(s));
+  item('Paste', () => window.clip.read().then((text) => text && s.term.paste(text)));
+  menu.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape' || event.key === 'Tab') { closeSessionMenu(true); return; }
+    const buttons = [...menu.querySelectorAll('button')];
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+  });
+  document.body.append(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(e.clientX, window.innerWidth - rect.width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(e.clientY, window.innerHeight - rect.height - 4))}px`;
+  menu.querySelector('button').focus();
 }
 
 // ---------- sessions ----------
@@ -203,8 +262,9 @@ function createSession(project, restore) {
   host.className = 'term-host';
   // Plain addresses in the output, and links a program labels itself (their text can differ from
   // the address, so hovering shows where they really go).
-  const hover = (_event, url) => { host.title = url; };
-  const leave = () => host.removeAttribute('title');
+  // The link under the mouse is also remembered, so a right-click can offer a menu for it.
+  const hover = (_event, url) => { host.title = url; host.dataset.link = url; };
+  const leave = () => { host.removeAttribute('title'); delete host.dataset.link; };
   term.loadAddon(new WebLinksAddon.WebLinksAddon(openLink, { hover, leave }));
   term.options.linkHandler = { activate: openLink, hover, leave };
   if (restore?.tint) host.style.background = term.options.theme.background;
@@ -505,7 +565,9 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const s = [...sessions.values()].find((x) => x.host === host);
   if (!s) return;
-  if (s.term.hasSelection()) copySelection(s);
+  // Same rule as links.open: terminal output is untrusted, so only web addresses.
+  if (/^https?:\/\//i.test(host.dataset.link || '')) showLinkMenu(e, s, host.dataset.link);
+  else if (s.term.hasSelection()) copySelection(s);
   else window.clip.read().then((text) => text && s.term.paste(text));
 });
 

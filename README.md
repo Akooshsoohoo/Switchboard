@@ -36,7 +36,7 @@ This adds **Switchboard** to the Start menu. Search for it, right-click it, and 
 
 ## Links
 
-Click a web address in a terminal to open it. Under the **gear**, choose **Chrome** (the default browser if Chrome is not installed) or a **Switchboard window**, a small browser with back, forward, reload, an address box and **Open in Chrome**. Shift+click opens a link the other way. The Switchboard window keeps its own logins, separate from Chrome, and refuses camera, microphone, location and notification requests.
+Click a web address in a terminal to open it. Under the **gear**, choose **Chrome** (the default browser if Chrome is not installed) or a **Switchboard window**, a small browser with back, forward, reload, an address box and **Open in Chrome**. Shift+click opens a link the other way. Right-click a link for a menu: open it in a tab (in place of that terminal, or to its right), in a Switchboard window or in Chrome, or copy it. The Switchboard window keeps its own logins, separate from Chrome, and refuses camera, microphone, location and notification requests.
 
 ## Find, layouts and notifications
 

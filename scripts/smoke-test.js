@@ -111,6 +111,14 @@ app.whenReady().then(async () => {
     await run("applyLayout(savedLayouts()[0].shape)");
     assert.equal(await run('layout.axis'), 'y');
 
+    // Right-click on a link: hovering it records the address, and the menu offers each way to open it.
+    await run("applyLayout(SwitchboardLayouts.presets[0].shape); showInFocused(1); sessions.get(1).term.clearSelection()");
+    await run("sessions.get(1).host.dataset.link = 'https://example.com/page'");
+    await run("sessions.get(1).host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }))");
+    assert.deepEqual(await run("[...document.querySelectorAll('.session-menu button')].map((b) => b.textContent)"),
+      ['Open in tab', 'Open in tab to the right', 'Open in Switchboard window', 'Open in Chrome', 'Copy link', 'Paste']);
+    await run("closeSessionMenu(); delete sessions.get(1).host.dataset.link");
+
     // Notifications default on and switch off from settings.
     assert.equal(await run('notificationsOn()'), true);
     await run("document.querySelector('.notify-options [data-notify=off]').click()");
