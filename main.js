@@ -241,6 +241,14 @@ ipcMain.on('preferences:appearance', (_e, mode) => {
     w.setIcon(path.join(__dirname, 'assets', mode === 'dark' ? 'switchboard.ico' : 'switchboard-light.ico'));
   }
 });
+// Clicking a notification brings its window forward.
+ipcMain.on('notify:focusWindow', (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w) return;
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+});
 ipcMain.on('clip:write', (_e, text) => clipboard.writeText(text));
 
 function readProjects() {

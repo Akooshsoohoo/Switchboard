@@ -38,6 +38,12 @@ This adds **Switchboard** to the Start menu. Search for it, right-click it, and 
 
 Click a web address in a terminal to open it. Under the **gear**, choose **Chrome** (the default browser if Chrome is not installed) or a **Switchboard window**, a small browser with back, forward, reload, an address box and **Open in Chrome**. Shift+click opens a link the other way. The Switchboard window keeps its own logins, separate from Chrome, and refuses camera, microphone, location and notification requests.
 
+## Find, layouts and notifications
+
+- **Find**: Ctrl+F in a terminal opens a search bar at its top right. Matches are highlighted and counted; Enter and Shift+Enter step through them, Esc closes. Selected text is used as the search. This takes Ctrl+F from the shell (forward one character).
+- **Layouts**: the **Layouts** button in the sidebar arranges your sessions into Single, Side by side, Stacked, Main + side, Three columns or Grid 2×2. Sessions already on screen keep their order and hidden ones fill the rest; spare slots stay empty drop targets. **Save current layout** stores the splits and their sizes under a name, and saved layouts are listed in the same menu (× deletes one). A layout stores the arrangement, not which sessions fill it.
+- **Notifications**: a Windows notice when a session needs approval, or finishes at least 5 seconds of work, while you are not looking at it. Clicking it brings the window forward and shows that session. Switch them on or off under the **gear**; they are on by default.
+
 ## Controls
 
 | Action | How |
@@ -57,6 +63,7 @@ Click a web address in a terminal to open it. Under the **gear**, choose **Chrom
 | Close pane (session keeps running) | `×` on the pane title or Ctrl+Shift+W |
 | Kill session | `×` on its sidebar row |
 | Close a window | The window's close button or Alt+F4. If terminals or files are still open in it, you are asked to confirm first. |
+| Find in a terminal | Ctrl+F (Enter / Shift+Enter next / previous, Esc closes) |
 | Copy / paste | Ctrl+C with text selected / Ctrl+V |
 | New line in a Claude prompt (no submit) | Shift+Enter |
 

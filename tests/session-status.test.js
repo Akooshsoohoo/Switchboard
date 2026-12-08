@@ -48,3 +48,17 @@ test('appearance changes keep tint identity and readable terminal foregrounds', 
   const changed = terminalTheme('light'); changed.background = '#000';
   assert.equal(terminalTheme('light').background, '#ffffff');
 });
+
+test('notificationKind reports approval once and finished only after real work', () => {
+  const { notificationKind } = require('../session-status');
+  const idle = { approval: false, working: false, since: 0 };
+  assert.equal(notificationKind({ approval: true }, idle, 1000), 'approval');
+  assert.equal(notificationKind({ approval: true }, { ...idle, approval: true }, 1000), null);
+  const worked = { approval: false, working: true, since: 1000 };
+  assert.equal(notificationKind({ working: false }, worked, 7000), 'finished');
+  assert.equal(notificationKind({ working: false }, worked, 3000), null); // just a quick command
+  assert.equal(notificationKind({ working: true }, worked, 9000), null);
+  assert.equal(notificationKind({ working: false, exited: true }, worked, 9000), null);
+  // Stopping because it now needs approval is the approval notice, not "finished".
+  assert.equal(notificationKind({ working: false, approval: true }, worked, 9000), 'approval');
+});

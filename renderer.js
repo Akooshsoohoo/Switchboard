@@ -151,7 +151,7 @@ function showSessionMenu(e, id) {
 }
 
 document.addEventListener('pointerdown', (e) => {
-  if (sessionMenu && !sessionMenu.contains(e.target)) closeSessionMenu();
+  if (sessionMenu && !sessionMenu.contains(e.target) && !e.target.closest('#layouts')) closeSessionMenu();
 }, true);
 document.addEventListener('contextmenu', (e) => {
   const target = e.target.closest('.row, .pane-title');
@@ -196,6 +196,8 @@ function createSession(project, restore) {
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  const search = new SearchAddon.SearchAddon();
+  term.loadAddon(search);
 
   const host = document.createElement('div');
   host.className = 'term-host';
@@ -229,6 +231,7 @@ function createSession(project, restore) {
     metadataOutput: restore ? restore.buffer.slice(-8000) : "",
   };
   sessions.set(id, s);
+  attachFindBar(s, search);
   // Ticks on the scrollbar at each prompt you sent, so a long chat is easy to navigate.
   SwitchboardPromptTicks.attach(term, '#4c8dff');
   if (restore) {
@@ -261,6 +264,71 @@ function createSession(project, restore) {
 
   if (!restore) window.pty.create(id, 80, 24, project?.cwd);
   return s;
+}
+
+// ---------- find in terminal (Ctrl+F) ----------
+
+const FIND_DECORATIONS = {
+  matchBackground: '#c9a227', matchOverviewRuler: '#c9a227',
+  activeMatchBackground: '#ef7b2f', activeMatchColorOverviewRuler: '#ef7b2f',
+};
+
+// A small bar over the top right of a terminal. Enter / Shift+Enter step through matches, Esc closes.
+function attachFindBar(s, search) {
+  const bar = document.createElement('div');
+  bar.className = 'find-bar';
+  bar.hidden = true;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'Find';
+  input.setAttribute('aria-label', 'Find in terminal');
+  input.spellcheck = false;
+  const count = document.createElement('span');
+  count.className = 'find-count';
+  function button(label, title, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  const options = (incremental) => ({ incremental, decorations: FIND_DECORATIONS });
+  const next = () => input.value && search.findNext(input.value, options(false));
+  const previous = () => input.value && search.findPrevious(input.value, options(false));
+  bar.append(input, count,
+    button('\u2191', 'Previous match (Shift+Enter)', previous),
+    button('\u2193', 'Next match (Enter)', next),
+    button('\u00d7', 'Close (Esc)', () => s.closeFind()));
+
+  search.onDidChangeResults(({ resultIndex, resultCount }) => {
+    count.textContent = !input.value ? '' : resultCount === 0 ? 'No results'
+      : resultIndex < 0 ? `${resultCount}+` : `${resultIndex + 1}/${resultCount}`;
+  });
+  input.addEventListener('input', () => {
+    if (input.value) search.findNext(input.value, options(true));
+    else { search.clearDecorations(); count.textContent = ''; }
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); s.closeFind(); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) previous(); else next(); }
+    else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); input.select(); }
+  });
+  s.host.append(bar);
+  s.openFind = () => {
+    const selected = s.term.hasSelection() ? s.term.getSelection() : '';
+    if (selected && !/[\r\n]/.test(selected) && selected.length <= 200) input.value = selected;
+    bar.hidden = false;
+    input.focus();
+    input.select();
+    if (input.value) search.findNext(input.value, options(true));
+  };
+  s.closeFind = () => {
+    bar.hidden = true;
+    search.clearDecorations();
+    s.term.focus();
+  };
 }
 
 function killSession(id) {
@@ -382,6 +450,11 @@ function handleKey(e, s) {
   if (e.type !== 'keydown') return true;
   const key = e.key.toLowerCase();
 
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'f') {
+    e.preventDefault();
+    s.openFind();
+    return false;
+  }
   if (e.ctrlKey && e.shiftKey && key === 't') {
     showInFocused(createSession().id);
     return false;
@@ -442,6 +515,10 @@ document.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   if (e.ctrlKey && e.shiftKey && key === 't') showInFocused(createSession().id);
   if (e.ctrlKey && e.shiftKey && key === 'b') { e.preventDefault(); openBrowserTab(); }
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'f' && !e.target.closest('input, textarea')) {
+    const s = sessions.get(panes[focused]);
+    if (s?.term) { e.preventDefault(); s.openFind(); }
+  }
   if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); cycleSession(); }
   // Ctrl+O is left alone inside terminals, where Claude Code uses it.
   if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'o') { e.preventDefault(); openFile(); }
@@ -1278,6 +1355,26 @@ window.addEventListener('focus', () => {
 
 // ---------- status ----------
 
+// On unless switched off in settings. Read each time, so another window's change applies here too.
+function notificationsOn() {
+  try { return localStorage.getItem('notifications') !== 'off'; } catch { return true; }
+}
+
+// Tell the user a session needs them, when they are not already looking at it.
+function notifyAbout(s, kind) {
+  if (!notificationsOn() || typeof Notification === 'undefined') return;
+  if (document.hasFocus() && panes.includes(s.id)) return;
+  const n = new Notification(s.name, {
+    body: kind === 'approval' ? 'Approval needed' : 'Finished, waiting for you',
+    tag: `session-${s.id}`, // a newer notice for the same session replaces the old one
+  });
+  n.onclick = () => {
+    window.notify?.focusWindow();
+    if (sessions.has(s.id)) showInFocused(s.id);
+    n.close();
+  };
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const s of sessions.values()) {
@@ -1285,6 +1382,15 @@ setInterval(() => {
     // Finished while you weren't looking: highlight it until you show it.
     if (s.working && !working && !panes.includes(s.id)) s.unseen = true;
     s.working = working;
+
+    const was = s.notifyWas || { approval: false, working: false, since: now };
+    const kind = window.SwitchboardStatus.notificationKind(s, was, now);
+    if (kind) notifyAbout(s, kind);
+    s.notifyWas = {
+      approval: statusClass(s) === 'approval',
+      working,
+      since: was.working && working ? was.since : now,
+    };
 
     updateSessionIndicators(s);
   }
@@ -1521,6 +1627,20 @@ document.querySelectorAll('.link-options button').forEach((button) => {
 });
 showLinkTarget();
 window.addEventListener('storage', (e) => { if (e.key === 'linkTarget') showLinkTarget(); });
+function showNotifications() {
+  const on = notificationsOn();
+  document.querySelectorAll('.notify-options button').forEach((button) => {
+    button.setAttribute('aria-pressed', String((button.dataset.notify === 'on') === on));
+  });
+}
+document.querySelectorAll('.notify-options button').forEach((button) => {
+  button.addEventListener('click', () => {
+    try { localStorage.setItem('notifications', button.dataset.notify); } catch { /* Storage may be unavailable. */ }
+    showNotifications();
+  });
+});
+showNotifications();
+window.addEventListener('storage', (e) => { if (e.key === 'notifications') showNotifications(); });
 document.addEventListener('pointerdown', (event) => {
   if (!settingsEl.hidden && !settingsEl.contains(event.target) && !settingsToggle.contains(event.target)) setSettingsOpen(false, false);
 });
@@ -1532,6 +1652,128 @@ setAppearance(appearance);
 window.addEventListener('storage', (e) => {
   if (e.key === 'appearance' && e.newValue && e.newValue !== appearance) setAppearance(e.newValue);
 });
+
+// ---------- layouts ----------
+
+function savedLayouts() {
+  try { return window.SwitchboardLayouts.parseSaved(localStorage.getItem('layouts')); } catch { return []; }
+}
+function storeLayouts(list) {
+  try { localStorage.setItem('layouts', JSON.stringify(list)); } catch { /* Layouts only last this run without storage. */ }
+}
+
+// Visible sessions keep their place in the order; hidden ones follow in sidebar order.
+function applyLayout(shape) {
+  if (!sessions.size) return;
+  const order = [...panes, ...[...sessions.keys()].filter((id) => !panes.includes(id))];
+  const focusId = panes[focused];
+  layout = window.SwitchboardLayouts.fill(shape, order);
+  syncPanes(focusId);
+  for (const id of panes) sessions.get(id).unseen = false;
+  render();
+}
+
+const layoutsButton = document.getElementById('layouts');
+const layoutsMenuOpen = () => sessionMenu?.getAttribute('aria-label') === 'Layouts';
+function showLayoutsMenu() {
+  closeSessionMenu();
+  const menu = document.createElement('div');
+  sessionMenu = menu;
+  menu.className = 'session-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Layouts');
+  function heading(text) {
+    const h = document.createElement('div');
+    h.className = 'menu-heading';
+    h.textContent = text;
+    menu.append(h);
+  }
+  function item(label, action, keepOpen = false) {
+    const row = document.createElement('div');
+    row.className = 'menu-row';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      if (keepOpen) { action(); return; }
+      closeSessionMenu();
+      action();
+      focusSession(sessions.get(panes[focused]));
+    });
+    row.append(b);
+    menu.append(row);
+    return row;
+  }
+  heading('Arrange sessions');
+  for (const preset of window.SwitchboardLayouts.presets) item(preset.name, () => applyLayout(preset.shape));
+  const saved = savedLayouts();
+  if (saved.length) {
+    const divider = document.createElement('div');
+    divider.className = 'menu-separator';
+    menu.append(divider);
+    heading('Saved layouts');
+    for (const entry of saved) {
+      const row = item(entry.name, () => applyLayout(entry.shape));
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'menu-x';
+      x.textContent = '\u00d7';
+      x.title = `Delete ${entry.name}`;
+      x.setAttribute('aria-label', `Delete layout ${entry.name}`);
+      x.addEventListener('click', () => {
+        storeLayouts(savedLayouts().filter((l) => l.name !== entry.name));
+        showLayoutsMenu();
+      });
+      row.append(x);
+    }
+  }
+  const divider = document.createElement('div');
+  divider.className = 'menu-separator';
+  menu.append(divider);
+  if (panes.length) {
+    const save = item('Save current layout\u2026', () => {
+      const input = document.createElement('input');
+      input.className = 'menu-input';
+      input.placeholder = 'Layout name';
+      input.maxLength = 40;
+      input.setAttribute('aria-label', 'Layout name');
+      input.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Escape') { ev.preventDefault(); closeSessionMenu(true); }
+        else if (ev.key === 'Enter' && input.value.trim()) {
+          storeLayouts(window.SwitchboardLayouts.withSaved(savedLayouts(), input.value, window.SwitchboardLayouts.shapeOf(layout)));
+          closeSessionMenu(true);
+        }
+      });
+      save.replaceChildren(input);
+      input.focus();
+    }, true);
+  } else {
+    heading('Open a session to save a layout');
+  }
+  menu.addEventListener('keydown', (event) => {
+    if (event.target.tagName === 'INPUT') return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape' || event.key === 'Tab') { closeSessionMenu(true); layoutsButton.focus(); return; }
+    const buttons = [...menu.querySelectorAll('button')];
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+  });
+  document.body.append(menu);
+  const anchor = layoutsButton.getBoundingClientRect();
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, Math.min(anchor.left, window.innerWidth - rect.width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(anchor.top - rect.height - 4, window.innerHeight - rect.height - 4))}px`;
+  menu.querySelector('button').focus();
+}
+// A second click on the button closes the menu again.
+layoutsButton.addEventListener('click', () => { if (layoutsMenuOpen()) closeSessionMenu(); else showLayoutsMenu(); });
+
 showInFocused(createSession().id);
 
 // Explorer's "Open with": a file opens in the draft-protected viewer, a folder opens a new terminal there.
