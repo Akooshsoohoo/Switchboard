@@ -1,6 +1,6 @@
 {
   "name": "switchboard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal terminal workspace with named sessions, project folders, split panes, light and dark themes, and agent status.",
   "main": "main.js",
   "private": true,
