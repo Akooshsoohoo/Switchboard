@@ -49,16 +49,30 @@ test('appearance changes keep tint identity and readable terminal foregrounds', 
   assert.equal(terminalTheme('light').background, '#ffffff');
 });
 
-test('notificationKind reports approval once and finished only after real work', () => {
-  const { notificationKind } = require('../session-status');
-  const idle = { approval: false, working: false, since: 0 };
-  assert.equal(notificationKind({ approval: true }, idle, 1000), 'approval');
-  assert.equal(notificationKind({ approval: true }, { ...idle, approval: true }, 1000), null);
-  const worked = { approval: false, working: true, since: 1000 };
-  assert.equal(notificationKind({ working: false }, worked, 7000), 'finished');
-  assert.equal(notificationKind({ working: false }, worked, 3000), null); // just a quick command
-  assert.equal(notificationKind({ working: true }, worked, 9000), null);
-  assert.equal(notificationKind({ working: false, exited: true }, worked, 9000), null);
-  // Stopping because it now needs approval is the approval notice, not "finished".
-  assert.equal(notificationKind({ working: false, approval: true }, worked, 9000), 'approval');
+test('checkNotification waits for a state to hold before reporting it', () => {
+  const { checkNotification } = require('../session-status');
+  // Feed a timeline of [time, session] checks and collect what gets reported.
+  const run = (steps) => {
+    let state = {};
+    const sent = [];
+    for (const [now, s] of steps) {
+      const result = checkNotification(s, state, now);
+      state = result.state;
+      if (result.kind) sent.push([now, result.kind]);
+    }
+    return sent;
+  };
+  const busy = (at) => ({ working: true, lastOutputAt: at });
+  const quiet = (at) => ({ working: false, lastOutputAt: at });
+
+  assert.deepEqual(run([[0, busy(0)], [8000, busy(8000)], [11000, quiet(8000)], [13000, quiet(8000)], [20000, quiet(8000)]]),
+    [[13000, 'finished']]); // once, 5 seconds after the last output
+  assert.deepEqual(run([[0, busy(0)], [8000, busy(8000)], [11500, quiet(8000)], [12000, busy(12000)], [15500, quiet(12000)]]),
+    []); // a brief pause says nothing
+  assert.deepEqual(run([[0, busy(0)], [2000, busy(2000)], [9000, quiet(2000)]]), []); // just a quick command
+  assert.deepEqual(run([[0, { approval: true }], [4000, { approval: true }], [5000, { approval: true }], [9000, { approval: true }]]),
+    [[5000, 'approval']]);
+  assert.deepEqual(run([[0, { approval: true }], [2000, busy(2000)], [3000, { approval: true }], [7000, { approval: true }]]),
+    []); // an approval that clears starts the wait again
+  assert.deepEqual(run([[0, busy(0)], [8000, busy(8000)], [20000, { exited: true, lastOutputAt: 8000 }]]), []);
 });

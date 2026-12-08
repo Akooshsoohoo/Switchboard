@@ -42,7 +42,7 @@ Click a web address in a terminal to open it. Under the **gear**, choose **Chrom
 
 - **Find**: Ctrl+F in a terminal opens a search bar at its top right. Matches are highlighted and counted; Enter and Shift+Enter step through them, Esc closes. Selected text is used as the search. This takes Ctrl+F from the shell (forward one character).
 - **Layouts**: the **Layouts** button in the sidebar arranges your sessions into Single, Side by side, Stacked, Main + side, Three columns or Grid 2×2. Sessions already on screen keep their order and hidden ones fill the rest; spare slots stay empty drop targets. **Save current layout** stores the splits and their sizes under a name, and saved layouts are listed in the same menu (× deletes one). A layout stores the arrangement, not which sessions fill it.
-- **Notifications**: a Windows notice when a session needs approval, or finishes at least 5 seconds of work, while you are not looking at it. Clicking it brings the window forward and shows that session. Switch them on or off under the **gear**; they are on by default.
+- **Notifications**: a Windows notice when a session needs approval, or finishes at least 5 seconds of work, while you are not looking at it. It is sent only once that state has held for 5 seconds, so short pauses mid-task stay quiet. Clicking it brings the window forward and shows that session. Switch them on or off under the **gear**; they are on by default.
 
 ## Controls
 

@@ -45,7 +45,9 @@ app.whenReady().then(async () => {
     await run("document.querySelector('button[data-appearance=dark]').click()");
     assert.equal(await run('sessions.get(1).term.options.theme.background'), '#202123');
     await run("setSessionTint(1, TINTS[1]); setAppearance('light')");
-    assert.equal(await run('sessions.get(1).term.options.theme.background'), '#e0ecfb');
+    assert.equal(await run('sessions.get(1).term.options.theme.background'), '#cfdef1');
+    // A terminal opened from a colored project takes that color.
+    assert.equal(await run("(() => { const s = createSession({ name: 'Tinted', color: 'Rose' }); const out = [s.tint, s.term.options.theme.background]; killSession(s.id); return out.join(); })()"), 'Rose,#edd9e1');
     await run("setSessionTint(1, TINTS[0]); document.getElementById('new-session').click()");
     assert.equal(await run('sessions.size'), 2);
     await run('addPane(1)');
@@ -71,7 +73,7 @@ app.whenReady().then(async () => {
     win.webContents.send('pty:data', 3, 'Do you want to proceed?\r\n  1. Yes\r\n  2. No');
     await wait(1700);
     await run('renderSidebar()');
-    const newButton = await run("(() => { const el=document.getElementById('new-session'), r=el.getBoundingClientRect(); return {visible:r.height>20&&r.bottom<innerHeight,label:el.textContent.includes('New terminal')}; })()");
+    const newButton = await run("(() => { const el=document.getElementById('new-session'), r=el.getBoundingClientRect(); return {visible:r.height>20&&r.bottom<innerHeight,label:el.textContent.includes('Terminal')}; })()");
     assert.deepEqual(newButton, {visible:true,label:true});
     assert.equal(await run("document.querySelector('.row[data-id=\"3\"]').classList.contains('approval')"), true);
     await wait(250);
@@ -125,6 +127,12 @@ app.whenReady().then(async () => {
     assert.equal(await run('notificationsOn()'), false);
     await run("document.querySelector('.notify-options [data-notify=on]').click()");
     assert.equal(await run('notificationsOn()'), true);
+    // Clicking a notification (main sends notify:open) shows that session and focuses its terminal.
+    await run("showInFocused(2)");
+    win.webContents.send('notify:open', 3);
+    await wait(200);
+    assert.equal(await run('panes[focused]'), 3);
+    assert.equal(await run('sessions.get(3).host.contains(document.activeElement)'), true);
     assert.deepEqual(errors, []);
     console.log('Screenshots: ' + profile);
     console.log('PASS: real renderer, xterm, new terminals, stacked panes, theme persistence, tint switching, approval detection and response.');

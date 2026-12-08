@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, clipboard, Menu, dialog, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, Menu, dialog, nativeTheme, shell, Notification } = require('electron');
 const fs = require('fs');
 const { randomUUID } = require('crypto');
 const path = require('path');
@@ -241,13 +241,32 @@ ipcMain.on('preferences:appearance', (_e, mode) => {
     w.setIcon(path.join(__dirname, 'assets', mode === 'dark' ? 'switchboard.ico' : 'switchboard-light.ico'));
   }
 });
-// Clicking a notification brings its window forward.
-ipcMain.on('notify:focusWindow', (e) => {
-  const w = BrowserWindow.fromWebContents(e.sender);
-  if (!w) return;
+// Notifications are made here rather than in the page, so a click can raise the window.
+const notices = new Map(); // session id -> its notification, held so the click handler stays alive
+
+function raiseWindow(w) {
   if (w.isMinimized()) w.restore();
   w.show();
+  // Windows may refuse focus to a background app; pinning on top for a moment still raises it.
+  w.setAlwaysOnTop(true);
+  w.setAlwaysOnTop(false);
   w.focus();
+}
+
+ipcMain.on('notify:show', (e, id, title, body) => {
+  const from = BrowserWindow.fromWebContents(e.sender);
+  if (!from || !Notification.isSupported()) return;
+  notices.get(id)?.close(); // a newer notice for the same session replaces the old one
+  const notice = new Notification({ title: String(title), body: String(body), icon: path.join(__dirname, 'assets', 'switchboard.png') });
+  notice.on('click', () => {
+    // A terminal may have moved to another window since the notice appeared.
+    const w = ptyOwner.get(id) || from;
+    if (w.isDestroyed()) return;
+    raiseWindow(w);
+    sendTo(w, 'notify:open', id);
+  });
+  notices.set(id, notice);
+  notice.show();
 });
 ipcMain.on('clip:write', (_e, text) => clipboard.writeText(text));
 

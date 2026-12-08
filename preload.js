@@ -80,7 +80,8 @@ contextBridge.exposeInMainWorld('web', {
 });
 
 contextBridge.exposeInMainWorld('notify', {
-  focusWindow: () => ipcRenderer.send('notify:focusWindow'),
+  show: (id, title, body) => ipcRenderer.send('notify:show', id, title, body),
+  onOpen: (cb) => ipcRenderer.on('notify:open', (_e, id) => cb(id)),
 });
 
 contextBridge.exposeInMainWorld('clip', {

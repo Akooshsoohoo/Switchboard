@@ -1,5 +1,5 @@
 // Output within this long counts as "working"; quieter than this means "waiting for you".
-const WORKING_WINDOW_MS = 1500;
+const WORKING_WINDOW_MS = 3000;
 // Output right after a keystroke or resize is just echo/redraw, not the agent doing work.
 const KEY_QUIET_MS = 300;
 const RESIZE_QUIET_MS = 600;
@@ -48,12 +48,12 @@ function updateSessionIndicators(s) {
 }
 
 const TINTS = [
-  { name: 'Default', accent: null, background: '#1a1b1e' },
-  { name: 'Blue', accent: '#6ba5ed', background: '#1d2d47' },
-  { name: 'Green', accent: '#70bb93', background: '#1b3529' },
-  { name: 'Purple', accent: '#b399e5', background: '#2e2649' },
-  { name: 'Rose', accent: '#df93ac', background: '#40232f' },
-  { name: 'Amber', accent: '#d9b36c', background: '#40341c' },
+  { name: 'Default', accent: null },
+  { name: 'Blue', accent: '#6ba5ed' },
+  { name: 'Green', accent: '#70bb93' },
+  { name: 'Purple', accent: '#b399e5' },
+  { name: 'Rose', accent: '#df93ac' },
+  { name: 'Amber', accent: '#d9b36c' },
 ];
 let sessionMenu = null;
 
@@ -244,6 +244,8 @@ function showLinkMenu(e, s, url) {
 // and its recent output is replayed into the new terminal. The shell itself is already running.
 function createSession(project, restore) {
   const id = restore ? restore.id : window.pty.newId();
+  // A terminal opened from a project starts in that project's color.
+  const tint = restore ? restore.tint : project?.color;
   const term = new Terminal({
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
@@ -251,7 +253,7 @@ function createSession(project, restore) {
     scrollback: 5000,
     overviewRulerWidth: 8,
     allowProposedApi: true, // registerDecoration, used for the prompt ticks
-    theme: terminalTheme(restore?.tint),
+    theme: terminalTheme(tint),
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -267,14 +269,14 @@ function createSession(project, restore) {
   const leave = () => { host.removeAttribute('title'); delete host.dataset.link; };
   term.loadAddon(new WebLinksAddon.WebLinksAddon(openLink, { hover, leave }));
   term.options.linkHandler = { activate: openLink, hover, leave };
-  if (restore?.tint) host.style.background = term.options.theme.background;
+  if (tint) host.style.background = term.options.theme.background;
 
   const s = {
     id,
     name: restore?.name || project?.name || `term-${id}`,
     // A terminal follows its folder until it is renamed by hand or opened from a project preset.
     named: restore ? !!restore.named : !!project,
-    tint: restore?.tint,
+    tint,
     term,
     fit,
     host,
@@ -1424,18 +1426,17 @@ function notificationsOn() {
 
 // Tell the user a session needs them, when they are not already looking at it.
 function notifyAbout(s, kind) {
-  if (!notificationsOn() || typeof Notification === 'undefined') return;
+  if (!notificationsOn()) return;
   if (document.hasFocus() && panes.includes(s.id)) return;
-  const n = new Notification(s.name, {
-    body: kind === 'approval' ? 'Approval needed' : 'Finished, waiting for you',
-    tag: `session-${s.id}`, // a newer notice for the same session replaces the old one
-  });
-  n.onclick = () => {
-    window.notify?.focusWindow();
-    if (sessions.has(s.id)) showInFocused(s.id);
-    n.close();
-  };
+  window.notify.show(s.id, s.name, kind === 'approval' ? 'Approval needed' : 'Finished, waiting for you');
 }
+// A notification was clicked: show that session and put the cursor in it.
+window.notify.onOpen((id) => {
+  const s = sessions.get(id);
+  if (!s) return;
+  showInFocused(id);
+  focusSession(s);
+});
 
 setInterval(() => {
   const now = Date.now();
@@ -1445,14 +1446,9 @@ setInterval(() => {
     if (s.working && !working && !panes.includes(s.id)) s.unseen = true;
     s.working = working;
 
-    const was = s.notifyWas || { approval: false, working: false, since: now };
-    const kind = window.SwitchboardStatus.notificationKind(s, was, now);
+    const { kind, state } = window.SwitchboardStatus.checkNotification(s, s.notifyState || {}, now);
+    s.notifyState = state;
     if (kind) notifyAbout(s, kind);
-    s.notifyWas = {
-      approval: statusClass(s) === 'approval',
-      working,
-      since: was.working && working ? was.since : now,
-    };
 
     updateSessionIndicators(s);
   }

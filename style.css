@@ -41,7 +41,7 @@ body { display: flex; }
 #sidebar.collapsed .sidebar-heading { justify-content: center; padding: 4px; }
 #sidebar.collapsed .sidebar-heading > span,
 #sidebar.collapsed > #projects,
-#sidebar.collapsed > #new-session, #sidebar.collapsed > #open-file, #sidebar.collapsed > #new-browser, #sidebar.collapsed > #layouts { display: none; }
+#sidebar.collapsed > .sidebar-actions { display: none; }
 
 #session-list { flex: 1; min-height: 0; overflow-y: auto; }
 
@@ -104,15 +104,7 @@ body { display: flex; }
   padding: 1px 4px;
 }
 
-#new-session, #open-file, #new-browser, #layouts {
-  margin: 8px;
-  padding: 6px;
-  background: none;
-  color: var(--text);
-  border: 1px dashed var(--border);
-  cursor: pointer;
-}
-#new-session:hover, #open-file:hover, #new-browser:hover, #layouts:hover { border-color: var(--muted); }
+#new-session, #open-file, #new-browser, #layouts { color: var(--text); cursor: pointer; }
 
 /* Panes */
 #main { flex: 1; display: flex; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
@@ -268,7 +260,8 @@ button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outl
 .project-row:hover .project-remove, .project-row:focus-within .project-remove { visibility: visible; }
 .project-remove:hover { color: var(--text) !important; }
 .project-hint { padding: 6px 0; }
-#new-session, #open-file, #new-browser, #layouts { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 0 12px; padding: 10px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-align: left; font-size: 12px; }
+#new-session, #open-file, #new-browser, #layouts { display: flex; flex: none; align-items: center; gap: 6px; min-width: 0; padding: 7px 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-align: left; font-size: 12px; }
+.sidebar-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: none; margin-bottom: 10px; }
 #new-session:hover, #open-file:hover, #new-browser:hover, #layouts:hover { background: var(--hover); border-color: var(--border); }
 #new-session .plus, #open-file .plus, #new-browser .plus, #layouts .plus { color: var(--muted); font-size: 17px; line-height: 14px; }
 .shortcut { margin-left: auto; font-size: 10px; color: var(--muted); }
@@ -296,7 +289,7 @@ button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outl
 .session-menu button { border-radius: 5px; padding: 8px; font-size: 12px; }
 .session-menu button:hover, .session-menu button:focus-visible { background: var(--hover); outline-color: var(--focus); }
 .row[style*="--session-tint"] { border-left: 0; padding-left: 10px; background: var(--session-tint); box-shadow: inset 3px 0 var(--session-accent); }
-.row.shown[style*="--session-tint"], .row[style*="--session-tint"]:hover { background: color-mix(in srgb, var(--session-tint), var(--selection) 65%); }
+.row.shown[style*="--session-tint"], .row[style*="--session-tint"]:hover { background: color-mix(in srgb, var(--session-tint), var(--session-accent) 18%); }
 .drop-preview { border-radius: 5px; background: color-mix(in srgb, var(--focus), transparent 83%); color: var(--text); }
 #settings { position: fixed; left: 14px; bottom: 53px; z-index: 110; width: 285px; max-height: calc(100vh - 110px); overflow-y: auto; padding: 16px 17px 18px; background: var(--toolbar); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 10px 35px #0002; }
 #settings[hidden] { display: none; }
@@ -330,7 +323,6 @@ body.multi-pane .pane-title .x { visibility: visible; flex: none; }
 #sidebar.collapsed .row[style*="--session-tint"] { box-shadow: inset 4px 0 var(--session-accent); }
 
 /* ---------- file pane (pseudoedit) ---------- */
-#new-session, #open-file { margin-bottom: 6px; }
 .file-host { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--session-tint, var(--bg)); }
 .file-toolbar { display: flex; align-items: center; gap: 6px; flex: none; padding: 4px 10px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted); }
 .file-toolbar .file-badge { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
