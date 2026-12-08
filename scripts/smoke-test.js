@@ -82,6 +82,41 @@ app.whenReady().then(async () => {
     await run("setAppearance('dark')");
     await wait(150);
     fs.writeFileSync(path.join(profile, 'dark.png'), (await win.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
+    // Find in terminal: Ctrl+F opens the bar, typing counts matches, Enter steps, Esc closes.
+    await run("setAppearance('light'); setSettingsOpen(false); showInFocused(1)");
+    win.webContents.send('pty:data', 1, 'alpha beta alpha\r\nalpha gamma\r\n');
+    await wait(200);
+    await run("sessions.get(1).openFind()");
+    await run("(() => { const i = sessions.get(1).host.querySelector('.find-bar input'); i.value = 'alpha'; i.dispatchEvent(new Event('input')); })()");
+    await wait(250);
+    assert.equal(await run("sessions.get(1).host.querySelector('.find-bar').hidden"), false);
+    assert.match(await run("sessions.get(1).host.querySelector('.find-count').textContent"), /^\d+\/3$/);
+    fs.writeFileSync(path.join(profile, 'find.png'), (await win.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
+    await run("sessions.get(1).host.querySelector('.find-bar input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    assert.equal(await run("sessions.get(1).host.querySelector('.find-bar').hidden"), true);
+
+    // Layouts: a preset fills slots with visible sessions first; a saved layout round-trips.
+    await run("applyLayout(SwitchboardLayouts.presets.find((p) => p.name === 'Grid 2×2').shape)");
+    assert.equal(await run('panes.length'), Math.min(4, await run('sessions.size')));
+    await wait(300);
+    fs.writeFileSync(path.join(profile, 'grid.png'), (await win.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
+    await run("showLayoutsMenu()");
+    await wait(300);
+    fs.writeFileSync(path.join(profile, 'layouts.png'), (await win.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
+    const menuBox = await run("(() => { const r = document.querySelector('.session-menu').getBoundingClientRect(); return { items: document.querySelectorAll('.session-menu button').length, inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; })()");
+    assert.deepEqual(menuBox, { items: 7, inside: true });
+    await run("closeSessionMenu(); storeLayouts(SwitchboardLayouts.withSaved([], 'Mine', SwitchboardLayouts.shapeOf(layout)))");
+    await run("applyLayout(SwitchboardLayouts.presets[0].shape)");
+    assert.equal(await run('panes.length'), 1);
+    await run("applyLayout(savedLayouts()[0].shape)");
+    assert.equal(await run('layout.axis'), 'y');
+
+    // Notifications default on and switch off from settings.
+    assert.equal(await run('notificationsOn()'), true);
+    await run("document.querySelector('.notify-options [data-notify=off]').click()");
+    assert.equal(await run('notificationsOn()'), false);
+    await run("document.querySelector('.notify-options [data-notify=on]').click()");
+    assert.equal(await run('notificationsOn()'), true);
     assert.deepEqual(errors, []);
     console.log('Screenshots: ' + profile);
     console.log('PASS: real renderer, xterm, new terminals, stacked panes, theme persistence, tint switching, approval detection and response.');

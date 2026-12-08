@@ -41,7 +41,7 @@ body { display: flex; }
 #sidebar.collapsed .sidebar-heading { justify-content: center; padding: 4px; }
 #sidebar.collapsed .sidebar-heading > span,
 #sidebar.collapsed > #projects,
-#sidebar.collapsed > #new-session, #sidebar.collapsed > #open-file, #sidebar.collapsed > #new-browser { display: none; }
+#sidebar.collapsed > #new-session, #sidebar.collapsed > #open-file, #sidebar.collapsed > #new-browser, #sidebar.collapsed > #layouts { display: none; }
 
 #session-list { flex: 1; min-height: 0; overflow-y: auto; }
 
@@ -104,7 +104,7 @@ body { display: flex; }
   padding: 1px 4px;
 }
 
-#new-session, #open-file, #new-browser {
+#new-session, #open-file, #new-browser, #layouts {
   margin: 8px;
   padding: 6px;
   background: none;
@@ -112,7 +112,7 @@ body { display: flex; }
   border: 1px dashed var(--border);
   cursor: pointer;
 }
-#new-session:hover, #open-file:hover, #new-browser:hover { border-color: var(--muted); }
+#new-session:hover, #open-file:hover, #new-browser:hover, #layouts:hover { border-color: var(--muted); }
 
 /* Panes */
 #main { flex: 1; display: flex; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
@@ -268,9 +268,9 @@ button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outl
 .project-row:hover .project-remove, .project-row:focus-within .project-remove { visibility: visible; }
 .project-remove:hover { color: var(--text) !important; }
 .project-hint { padding: 6px 0; }
-#new-session, #open-file, #new-browser { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 0 12px; padding: 10px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-align: left; font-size: 12px; }
-#new-session:hover, #open-file:hover, #new-browser:hover { background: var(--hover); border-color: var(--border); }
-#new-session .plus, #open-file .plus, #new-browser .plus { color: var(--muted); font-size: 17px; line-height: 14px; }
+#new-session, #open-file, #new-browser, #layouts { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 0 12px; padding: 10px 11px; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; text-align: left; font-size: 12px; }
+#new-session:hover, #open-file:hover, #new-browser:hover, #layouts:hover { background: var(--hover); border-color: var(--border); }
+#new-session .plus, #open-file .plus, #new-browser .plus, #layouts .plus { color: var(--muted); font-size: 17px; line-height: 14px; }
 .shortcut { margin-left: auto; font-size: 10px; color: var(--muted); }
 .sidebar-footer { height: 47px; flex: none; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 10px; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
@@ -303,9 +303,9 @@ button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outl
 .settings-heading { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
 .settings-heading .icon-button { margin: -5px -5px 0 0; font-size: 18px; }
 .setting-label { margin: 17px 0 10px; font-size: 11px; font-weight: 500; color: var(--muted); }
-.appearance-options, .link-options { display: flex; gap: 5px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 7px; }
-.appearance-options button, .link-options button { flex: 1; padding: 8px; border: 1px solid transparent; border-radius: 5px; color: var(--muted); background: none; font-size: 11px; cursor: pointer; }
-.appearance-options button[aria-pressed="true"], .link-options button[aria-pressed="true"] { background: var(--bg); color: var(--text); border-color: var(--border); box-shadow: 0 1px 3px #0001; }
+.appearance-options, .link-options, .notify-options { display: flex; gap: 5px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 7px; }
+.appearance-options button, .link-options button, .notify-options button { flex: 1; padding: 8px; border: 1px solid transparent; border-radius: 5px; color: var(--muted); background: none; font-size: 11px; cursor: pointer; }
+.appearance-options button[aria-pressed="true"], .link-options button[aria-pressed="true"], .notify-options button[aria-pressed="true"] { background: var(--bg); color: var(--text); border-color: var(--border); box-shadow: 0 1px 3px #0001; }
 .settings-divider { height: 1px; background: var(--border); margin-top: 18px; }
 .legend-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 15px; font-size: 11px; }
 .legend-row .dot { margin-top: 5px; }
@@ -361,3 +361,19 @@ body.multi-pane .pane-title .x { visibility: visible; flex: none; }
 .web-toolbar button { white-space: nowrap; }
 .web-toolbar button:disabled { opacity: .4; cursor: default; }
 .web-body { flex: 1; min-height: 0; }
+
+/* Find in terminal */
+.find-bar { position: absolute; top: 6px; right: 18px; z-index: 5; display: flex; align-items: center; gap: 3px; padding: 4px; background: var(--toolbar, var(--panel)); border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 4px 14px #0003; }
+.find-bar[hidden] { display: none; }
+.find-bar input { width: 150px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.find-bar input:focus { outline: 1px solid var(--focus); }
+.find-count { min-width: 44px; padding: 0 4px; color: var(--muted); font-size: 11px; text-align: center; white-space: nowrap; }
+.find-bar button { width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 14px; line-height: 1; cursor: pointer; }
+.find-bar button:hover, .find-bar button:focus-visible { background: var(--hover); outline: 1px solid var(--focus); }
+
+/* Layouts menu */
+.menu-row { display: flex; align-items: center; }
+.menu-row > button:first-child { flex: 1; }
+.session-menu .menu-x { width: 26px; flex: none; justify-content: center; padding: 6px 0; color: var(--muted); }
+.menu-input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.menu-input:focus { outline: 1px solid var(--focus); }

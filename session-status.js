@@ -27,7 +27,18 @@
   function statusText(s) {
     return { exited: 'Exited', approval: 'Approval needed', working: 'Working', waiting: 'Waiting for you' }[statusClass(s)];
   }
-  const api = { stripControl, isApprovalPrompt, isQuestionScreen, statusClass, statusText };
+  // Work shorter than this is a command that just ran, not an agent that finished a job.
+  const MIN_WORK_MS = 5000;
+  // What to tell the user about a session, given how it looked on the previous check.
+  // `was` is { approval, working, since } (since = when it started working).
+  function notificationKind(s, was, now) {
+    if (s.exited) return null;
+    const approval = statusClass(s) === 'approval';
+    if (approval && !was.approval) return 'approval';
+    if (!approval && was.working && !s.working && now - was.since >= MIN_WORK_MS) return 'finished';
+    return null;
+  }
+  const api = { stripControl, isApprovalPrompt, isQuestionScreen, statusClass, statusText, notificationKind, MIN_WORK_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SwitchboardStatus = api;
 })(globalThis);

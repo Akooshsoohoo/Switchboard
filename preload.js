@@ -79,6 +79,10 @@ contextBridge.exposeInMainWorld('web', {
   onCommand: (cb) => ipcRenderer.on('web:command', (_e, name, id, url) => cb(name, id, url)),
 });
 
+contextBridge.exposeInMainWorld('notify', {
+  focusWindow: () => ipcRenderer.send('notify:focusWindow'),
+});
+
 contextBridge.exposeInMainWorld('clip', {
   read: () => ipcRenderer.invoke('clip:read'),
   write: (text) => ipcRenderer.send('clip:write', text),
