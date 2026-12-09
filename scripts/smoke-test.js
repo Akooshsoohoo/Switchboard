@@ -45,9 +45,16 @@ app.whenReady().then(async () => {
     await run("document.querySelector('button[data-appearance=dark]').click()");
     assert.equal(await run('sessions.get(1).term.options.theme.background'), '#202123');
     await run("setSessionTint(1, TINTS[1]); setAppearance('light')");
-    assert.equal(await run('sessions.get(1).term.options.theme.background'), '#cfdef1');
+    assert.equal(await run('sessions.get(1).term.options.theme.background'), '#e6f1ff');
     // A terminal opened from a colored project takes that color.
-    assert.equal(await run("(() => { const s = createSession({ name: 'Tinted', color: 'Rose' }); const out = [s.tint, s.term.options.theme.background]; killSession(s.id); return out.join(); })()"), 'Rose,#edd9e1');
+    assert.equal(await run("(() => { const s = createSession({ name: 'Tinted', color: 'Rose' }); const out = [s.tint, s.term.options.theme.background]; killSession(s.id); return out.join(); })()"), 'Rose,#feeaf0');
+    // The project row shows that same shade, in both appearances.
+    await run("renderProjects([{ id: 'p', name: 'Tinted', cwd: '.', color: 'Rose' }])");
+    const rowColor = "getComputedStyle(document.querySelector('.project-row')).backgroundColor";
+    assert.equal(await run(rowColor), 'rgb(254, 234, 240)');
+    await run("setAppearance('dark')");
+    assert.equal(await run(rowColor), 'rgb(56, 37, 43)');
+    await run("setAppearance('light'); renderProjects([])");
     await run("setSessionTint(1, TINTS[0]); document.getElementById('new-session').click()");
     assert.equal(await run('sessions.size'), 2);
     await run('addPane(1)');

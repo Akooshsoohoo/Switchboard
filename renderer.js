@@ -1486,7 +1486,13 @@ function renderProjects(projects) {
     row.className = 'project-row';
     row.dataset.projectId = project.id;
     const tint = TINTS.find((t) => t.name === project.color);
-    if (tint?.accent) row.style.setProperty('--project-accent', tint.accent);
+    if (tint?.accent) {
+      row.style.setProperty('--project-accent', tint.accent);
+      // Both shades are set so CSS can follow an appearance change without re-rendering.
+      for (const mode of ['light', 'dark']) {
+        row.style.setProperty(`--project-${mode}`, window.SwitchboardAppearance.terminalTheme(mode, tint.name).background);
+      }
+    }
     row.draggable = true;
     row.addEventListener('dragstart', (e) => {
       draggedProject = project.id;

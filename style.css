@@ -251,7 +251,8 @@ button:focus-visible, .row:focus-visible { outline: 2px solid var(--focus); outl
 #toggle-projects:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .project-launch { padding: 9px 0; font-size: 12px !important; color: var(--muted) !important; }
 .project-row { border-left: 3px solid transparent; padding-left: 6px; }
-.project-row[style*="--project-accent"] { border-left-color: var(--project-accent); background: color-mix(in srgb, var(--project-accent) 26%, transparent); }
+.project-row[style*="--project-accent"] { border-left-color: var(--project-accent); background: var(--project-light); }
+:root[data-appearance="dark"] .project-row[style*="--project-accent"] { background: var(--project-dark); }
 .project-row[style*="--project-accent"] .project-launch { color: var(--text) !important; }
 .project-row.dragging { opacity: 0.4; }
 .project-row.drop-before { box-shadow: inset 0 2px var(--focus); }
