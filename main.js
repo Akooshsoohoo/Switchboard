@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, clipboard, Menu, dialog, nativeTheme, shell, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, Menu, dialog, nativeTheme, shell, Notification, screen } = require('electron');
 const fs = require('fs');
 const { randomUUID } = require('crypto');
 const path = require('path');
 const pty = require('@lydell/node-pty');
 const { closePrompt } = require('./close-prompt');
+const workspaceLib = require('./workspace');
 const { openLink, closeLinkWindows } = require('./link-window');
 const { registerWebTabs, moveWebTab, closeWebTabs } = require('./web-tabs');
 
@@ -49,25 +50,90 @@ function dropSession(id) {
   ptyBuffers.delete(id);
 }
 
+// ---------- remembering the workspace ----------
+// Each window reports its layout and sessions while you work. They are written to workspace.json, and
+// the next start reads them back, so closing the app does not lose your arrangement. Running programs
+// cannot be saved: a terminal comes back as a fresh shell in the same folder.
+
+const workspaceFile = () => path.join(app.getPath('userData'), 'workspace.json');
+let restoreEnabled = true;
+const live = new Map(); // window -> its latest snapshot
+let parked = []; // snapshots of windows closed during this run, kept for the next one
+let unclaimed = []; // saved windows no window has picked up yet at start-up
+const claims = new WeakMap(); // window -> the saved window it should become
+const keepLayout = new WeakMap(); // window -> false when it was closed with "Close without saving layout"
+let restoreStarted = false;
+let saveTimer = null;
+
+function loadWorkspace() {
+  try {
+    return workspaceLib.sanitize(JSON.parse(fs.readFileSync(workspaceFile(), 'utf8')));
+  } catch {
+    return { enabled: true, windows: [] }; // missing or damaged: start fresh
+  }
+}
+
+function persistWorkspace() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const windows = restoreEnabled ? [...unclaimed, ...parked, ...live.values()] : [];
+  try {
+    writeAtomic(workspaceFile(), JSON.stringify({ enabled: restoreEnabled, windows }, null, 2));
+  } catch {
+    // Not being able to save the layout must never get in the way of using or closing the app.
+  }
+}
+
+function scheduleWorkspaceSave() {
+  if (!saveTimer) saveTimer = setTimeout(persistWorkspace, 500);
+}
+
+function noteSnapshot(w, raw) {
+  if (!restoreEnabled || w.isDestroyed()) return;
+  const snapshot = workspaceLib.sanitizeWindow({ ...raw, bounds: w.getNormalBounds(), maximized: w.isMaximized() });
+  if (snapshot) live.set(w, snapshot);
+  else live.delete(w);
+  scheduleWorkspaceSave();
+}
+
+// Put a window back where it was, unless that spot is no longer on any screen.
+function applyBounds(w, snapshot) {
+  const b = snapshot.bounds;
+  if (b) {
+    const visible = screen.getAllDisplays().some(({ workArea: a }) =>
+      Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) >= 120 &&
+      Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) >= 80);
+    if (visible) w.setBounds(b);
+  }
+  if (snapshot.maximized) w.maximize();
+}
+
+const isDirectory = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch { return false; } };
+
 // Closing a window ends its terminals, so ask first when anything is still open in it.
+// Returns null if the user cancelled, otherwise whether the layout should be kept for next time.
 async function confirmClose(w) {
   // The window also saves any draft edit still waiting on autosave before it answers.
   // If it does not answer, count its running shells so a stuck page can still be closed.
   const open = await askWindow(w, 'close:query')
     ?? { terminals: [...ptys.keys()].filter((id) => ptyOwner.get(id) === w).length, files: 0 };
-  if (w.isDestroyed()) return false;
-  const prompt = closePrompt(open);
-  if (!prompt) return true;
+  if (w.isDestroyed()) return null;
+  if (open.snapshot) noteSnapshot(w, open.snapshot);
+  const prompt = closePrompt(open, restoreEnabled);
+  if (!prompt) return { keep: true };
+  const cancel = prompt.buttons.length - 1;
   const { response } = await dialog.showMessageBox(w, {
     type: 'question',
     title: 'Switchboard',
-    ...prompt,
-    buttons: ['Close', 'Cancel'],
-    defaultId: 1, // Enter cancels, so a stray keypress never ends a session.
-    cancelId: 1,
+    message: prompt.message,
+    detail: prompt.detail,
+    buttons: prompt.buttons,
+    defaultId: cancel, // Enter cancels, so a stray keypress never ends a session.
+    cancelId: cancel,
     noLink: true,
   });
-  return response === 0;
+  if (response === cancel) return null;
+  return { keep: response !== 1 };
 }
 
 function createWindow() {
@@ -100,12 +166,32 @@ function createWindow() {
     asking = true;
     try {
       // destroy() skips this handler and still fires 'closed'.
-      if (await confirmClose(w) && !w.isDestroyed()) w.destroy();
+      const result = await confirmClose(w);
+      if (result && !w.isDestroyed()) {
+        keepLayout.set(w, result.keep);
+        w.destroy();
+      }
     } finally {
       asking = false;
     }
   });
+  // Keep the saved position and size current when the window is moved, resized or maximised.
+  const refreshBounds = () => {
+    const snapshot = live.get(w);
+    if (!snapshot || w.isDestroyed()) return;
+    snapshot.bounds = w.getNormalBounds();
+    if (w.isMaximized()) snapshot.maximized = true;
+    else delete snapshot.maximized;
+    scheduleWorkspaceSave();
+  };
+  for (const name of ['resize', 'move', 'maximize', 'unmaximize']) w.on(name, refreshBounds);
   w.on('closed', () => {
+    // A closed window stays in the saved file (so quitting by closing every window brings them all back)
+    // unless it was closed with "Close without saving layout".
+    const snapshot = live.get(w);
+    live.delete(w);
+    if (restoreEnabled && snapshot && keepLayout.get(w) !== false) parked.push(snapshot);
+    persistWorkspace();
     windows.delete(w);
     if (lastFocused === w) lastFocused = [...windows].pop() || null;
     if (activeDrag?.from === w) activeDrag = null;
@@ -137,6 +223,39 @@ function createWindow() {
 }
 
 registerWebTabs({ newWindow: createWindow });
+
+// A window asks for its saved contents once, as it starts. The first one to ask also opens windows for
+// the other saved ones. Windows opened later (Ctrl+Shift+N) get nothing and start empty.
+ipcMain.handle('workspace:claim', (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || !restoreEnabled) return { enabled: restoreEnabled, snapshot: null };
+  if (!restoreStarted && unclaimed.length) {
+    restoreStarted = true;
+    claims.set(w, unclaimed[0]);
+    for (const rest of unclaimed.slice(1)) claims.set(createWindow(), rest);
+  }
+  const saved = claims.get(w);
+  claims.delete(w);
+  if (!saved) return { enabled: true, snapshot: null };
+  unclaimed = unclaimed.filter((x) => x !== saved);
+  live.set(w, saved); // until the window reports again, what was saved still stands
+  applyBounds(w, saved);
+  // A folder that no longer exists would stop its shell from starting, so that terminal starts in the default one.
+  const sessions = saved.sessions.map((x) => (x.kind === 'terminal' && x.cwd && !isDirectory(x.cwd) ? { ...x, cwd: undefined } : x));
+  return { enabled: true, snapshot: { ...saved, sessions } };
+});
+ipcMain.on('workspace:update', (e, raw) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (w && windows.has(w)) noteSnapshot(w, raw);
+});
+ipcMain.handle('workspace:setEnabled', (_e, on) => {
+  restoreEnabled = on === true;
+  if (!restoreEnabled) { live.clear(); parked = []; unclaimed = []; }
+  persistWorkspace();
+  // Every window reports its state again, since turning this on starts from nothing.
+  broadcast('workspace:enabled', null, restoreEnabled);
+  return restoreEnabled;
+});
 
 ipcMain.on('session:newId', (e) => { e.returnValue = nextSessionId++; });
 
@@ -470,6 +589,9 @@ ipcMain.handle('files:discardDraft', (_e, file) => {
 app.whenReady().then(() => {
   // No menu: its default shortcuts (Ctrl+R reload, Ctrl+W close) would steal keys from the shells.
   Menu.setApplicationMenu(null);
+  const saved = loadWorkspace();
+  restoreEnabled = saved.enabled;
+  unclaimed = restoreEnabled ? saved.windows : [];
   createWindow();
   const target = pathFromArgs(process.argv);
   if (target) handleExternalPath(target);

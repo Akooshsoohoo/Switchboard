@@ -43,6 +43,9 @@
       <div class="settings-divider"></div><p class="setting-label">Notifications</p>
       <div class="notify-options" aria-label="Notifications"><button data-notify="on" aria-pressed="true">On</button><button data-notify="off" aria-pressed="false">Off</button></div>
       <p class="status-note">A Windows notice when a session needs approval or finishes a long task, unless you are already looking at it. Click it to jump to the session.</p>
+      <div class="settings-divider"></div><p class="setting-label">On next start</p>
+      <div class="restore-options" aria-label="On next start"><button data-restore="on" aria-pressed="true">Restore layout</button><button data-restore="off" aria-pressed="false">Start fresh</button></div>
+      <p class="status-note">Your windows, panes and open tabs come back where you left them. Terminals start again in the same folders, but programs that were running do not carry on.</p>
       <div class="settings-divider"></div><p class="setting-label">Session status</p>
       <div class="legend-row"><span class="dot working-dot"></span><div>Working<small>The agent is running.</small></div></div>
       <div class="legend-row"><span class="dot waiting-dot"></span><div>Waiting for you<small>Ready for your next message.</small></div></div>
@@ -59,6 +62,7 @@
     <script src="draft.js"></script>
     <script src="prompt-ticks.js"></script>
     <script src="layouts.js"></script>
+    <script src="workspace.js"></script>
     <script src="renderer.js"></script>
     <script src="web-pane.js"></script>
   </body>

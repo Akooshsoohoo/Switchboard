@@ -29,6 +29,14 @@ contextBridge.exposeInMainWorld('windowClose', {
   onQuery: (cb) => { closeQueryHandler = cb; },
 });
 
+// What the window remembers for next time. `claim` returns the saved contents for this window, once.
+contextBridge.exposeInMainWorld('workspace', {
+  claim: () => ipcRenderer.invoke('workspace:claim'),
+  update: (snapshot) => ipcRenderer.send('workspace:update', snapshot),
+  setEnabled: (on) => ipcRenderer.invoke('workspace:setEnabled', on),
+  onEnabled: (cb) => ipcRenderer.on('workspace:enabled', (_e, on) => cb(on)),
+});
+
 contextBridge.exposeInMainWorld('pty', {
   newId: () => ipcRenderer.sendSync('session:newId'),
   create: (id, cols, rows, cwd) => ipcRenderer.send('pty:create', id, cols, rows, cwd),

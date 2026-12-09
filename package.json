@@ -10,6 +10,7 @@
     "test:smoke": "electron scripts/smoke-test.js",
     "test:move": "electron scripts/move-test.js",
     "test:browser": "electron scripts/browser-test.js",
+    "test:restore": "electron scripts/restore-test.js",
     "shortcut": "electron scripts/install-shortcut.js"
   },
   "dependencies": {

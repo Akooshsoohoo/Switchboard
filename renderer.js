@@ -242,10 +242,11 @@ function showLinkMenu(e, s, url) {
 
 // `restore` is a session arriving from another window: it keeps its id, name, tint and agent info,
 // and its recent output is replayed into the new terminal. The shell itself is already running.
-function createSession(project, restore) {
+// `saved` is a terminal remembered from the last run: a fresh shell that starts in the same folder.
+function createSession(project, restore, saved) {
   const id = restore ? restore.id : window.pty.newId();
   // A terminal opened from a project starts in that project's color.
-  const tint = restore ? restore.tint : project?.color;
+  const tint = restore ? restore.tint : saved ? saved.tint : project?.color;
   const term = new Terminal({
     fontFamily: 'Cascadia Mono, Consolas, monospace',
     fontSize: 13,
@@ -273,10 +274,11 @@ function createSession(project, restore) {
 
   const s = {
     id,
-    name: restore?.name || project?.name || `term-${id}`,
+    name: restore?.name || saved?.name || project?.name || `term-${id}`,
     // A terminal follows its folder until it is renamed by hand or opened from a project preset.
-    named: restore ? !!restore.named : !!project,
+    named: restore ? !!restore.named : saved ? !!saved.named : !!project,
     tint,
+    cwd: restore ? restore.cwd : saved?.cwd || project?.cwd, // kept up to date by the prompt, saved for next start
     term,
     fit,
     host,
@@ -318,13 +320,14 @@ function createSession(project, restore) {
   term.parser.registerOscHandler(9, (data) => {
     const m = /^9;(.+)$/.exec(data);
     if (!m) return false;
+    s.cwd = m[1];
     const folder = m[1].replace(/[\\/]+$/, '');
     const name = folder.split(/[\\/]/).pop() || folder; // a drive root keeps its "C:"
     if (!s.named && name && name !== s.name) { s.name = name; render(); }
     return true;
   });
 
-  if (!restore) window.pty.create(id, 80, 24, project?.cwd);
+  if (!restore) window.pty.create(id, 80, 24, s.cwd);
   return s;
 }
 
@@ -807,7 +810,7 @@ window.sessionMove.onRelease(async (id) => {
     snapshot.named = s.named;
     s.release();
   } else {
-    Object.assign(snapshot, { agent: s.agent, model: s.model, exited: s.exited, named: s.named });
+    Object.assign(snapshot, { agent: s.agent, model: s.model, exited: s.exited, named: s.named, cwd: s.cwd });
     s.term.dispose();
   }
   sessions.delete(id);
@@ -826,7 +829,7 @@ window.windowClose.onQuery(async () => {
   const all = [...sessions.values()];
   const files = all.filter((s) => s.kind === 'file');
   await Promise.all(files.map((s) => s.flush()));
-  return { terminals: all.filter((s) => s.term && !s.exited).length, files: files.length };
+  return { terminals: all.filter((s) => s.term && !s.exited).length, files: files.length, snapshot: workspaceSnapshot() };
 });
 
 listEl.addEventListener('dragover', (e) => {
@@ -1838,10 +1841,86 @@ function showLayoutsMenu() {
 // A second click on the button closes the menu again.
 layoutsButton.addEventListener('click', () => { if (layoutsMenuOpen()) closeSessionMenu(); else showLayoutsMenu(); });
 
-showInFocused(createSession().id);
+// ---------- remembering the workspace ----------
+// Main keeps what this window reports and writes it to disk; at start-up the window asks for it back.
+
+let restoreOn = true;
+let workspaceReady = false; // reporting starts only once the saved contents have been taken
+let lastReported = '';
+
+// This window as plain data: its sessions in sidebar order, and the split tree they are shown in.
+// Terminals whose process has ended are left out, as there is nothing to bring back.
+function workspaceSnapshot() {
+  const list = [];
+  for (const s of sessions.values()) {
+    const item = { id: s.id, name: s.name, tint: s.tint };
+    if (s.kind === 'web') Object.assign(item, { kind: 'web', url: s.url, named: s.named });
+    else if (s.kind === 'file') Object.assign(item, { kind: 'file', file: s.file });
+    else if (!s.exited) Object.assign(item, { kind: 'terminal', cwd: s.cwd, named: s.named });
+    else continue;
+    list.push(item);
+  }
+  return { sessions: list, layout, focused: panes[focused] ?? null };
+}
+
+function reportWorkspace() {
+  if (!workspaceReady || !restoreOn || !window.workspace) return;
+  const snapshot = workspaceSnapshot();
+  const text = JSON.stringify(snapshot);
+  if (text === lastReported) return;
+  lastReported = text;
+  window.workspace.update(snapshot);
+}
+setInterval(reportWorkspace, 1500);
+
+// Bring back the sessions and layout this window had. Returns false if nothing could be restored.
+async function restoreWorkspace(saved) {
+  const idMap = new Map(); // id in the saved file -> id of the session made now
+  for (const item of saved.sessions) {
+    let made = null;
+    try {
+      if (item.kind === 'terminal') {
+        made = createSession(null, null, item);
+      } else if (item.kind === 'web') {
+        made = createWebSession(item.url, { id: window.pty.newId(), name: item.name, named: item.named, tint: item.tint });
+      } else {
+        const opened = await window.files.openPath(item.file);
+        // A file that has moved or been deleted since is simply left out.
+        if (opened && !opened.error) made = createFileSession(opened, { id: window.pty.newId(), name: item.name, tint: item.tint });
+      }
+    } catch { /* One session that will not come back must not stop the rest. */ }
+    if (made) idMap.set(item.id, made.id);
+  }
+  if (!idMap.size) return false;
+  layout = window.SwitchboardWorkspace.remapLayout(saved.layout, idMap);
+  if (layout) {
+    syncPanes(idMap.get(saved.focused));
+    render();
+  } else {
+    showInFocused(idMap.values().next().value);
+  }
+  return true;
+}
+
+function showRestore() {
+  document.querySelectorAll('.restore-options button').forEach((button) => {
+    button.setAttribute('aria-pressed', String((button.dataset.restore === 'on') === restoreOn));
+  });
+}
+document.querySelectorAll('.restore-options button').forEach((button) => {
+  button.addEventListener('click', () => window.workspace?.setEnabled(button.dataset.restore === 'on'));
+});
+// Turned on or off here or in another window. Turning it on starts main from nothing, so report again.
+window.workspace?.onEnabled((on) => {
+  restoreOn = on;
+  lastReported = '';
+  showRestore();
+  reportWorkspace();
+});
 
 // Explorer's "Open with": a file opens in the draft-protected viewer, a folder opens a new terminal there.
-window.shellOpen.onOpen(async (item) => {
+// It is set up after the saved sessions are back, so a file opened at launch lands on top of them.
+async function handleExternalOpen(item) {
   if (item.kind === 'folder') {
     await updateProjects(() => window.projects.list());
     showInFocused(createSession(item.project).id);
@@ -1851,4 +1930,18 @@ window.shellOpen.onOpen(async (item) => {
     projectError.hidden = true;
     showInFocused(createFileSession(item.opened).id);
   }
-});
+}
+
+(async function start() {
+  let restored = false;
+  try {
+    const claim = window.workspace ? await window.workspace.claim() : { enabled: false, snapshot: null };
+    restoreOn = claim.enabled;
+    if (claim.snapshot) restored = await restoreWorkspace(claim.snapshot);
+  } catch { /* Start empty if the saved layout cannot be read. */ }
+  if (!restored) showInFocused(createSession().id);
+  showRestore();
+  workspaceReady = true;
+  reportWorkspace();
+  window.shellOpen.onOpen(handleExternalOpen);
+})();
